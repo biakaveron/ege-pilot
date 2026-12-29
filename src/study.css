@@ -1,4 +1,16 @@
 /* Практикум */
+.examFacts,.examFacts b{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.examFacts{gap:6px 18px;font-size:15px;color:var(--sea)}
+.examFacts .icon{width:19px;height:19px}
+.examGrid{margin:20px 0}
+.examCard{display:flex;flex-direction:column;gap:8px;background:#f5f8f5;border:1px solid var(--line);border-radius:16px;padding:18px}
+.examCard h3{margin:0;font-size:20px}
+.examCard .buttons{margin-top:auto;padding-top:6px;justify-content:flex-start;column-gap:18px}
+.examCard .fresh{background:#e2f5cd;color:#285d26}
+.examCard.inProgress{background:#f3fbec;border-color:#85b495}
+.examRules{color:var(--muted);font-size:15px}
+.examRules summary{color:var(--sea)}
+@media(max-width:700px){.examCard{padding:14px;gap:5px}.examGrid{margin:16px 0}.examCard .buttons{column-gap:12px}.examCard h3{font-size:18px}}
 .passage summary,.passage+.prompt{scroll-margin-top:130px}
 .passage+.prompt:focus{outline-offset:6px}
 .taskFigure{display:grid;grid-template-columns:minmax(0,1fr);width:min(100%,496px);margin:18px auto;padding:10px;gap:6px;cursor:zoom-in;background:#fff;color:#155d56;border:1px solid #c8dcd7;border-radius:16px;white-space:normal;scroll-margin-block:125px}

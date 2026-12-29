@@ -1,5 +1,5 @@
 const prefix='vector-ege:'+self.registration.scope+':';
-const version=prefix+'e2ec78d6c6efca88';
+const version=prefix+'03f842052100ef9a';
 const local=path=>new URL(path,self.registration.scope).href;
 const assets=['index.html','app.js','style.css','manifest.webmanifest','icon-192.png','icon-512.png'].map(local);
 self.addEventListener('install',event=>{

@@ -1,7 +1,8 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={window:{},assert,console,structuredClone,document:{getElementById:()=>null},localStorage:{raw:null,getItem(){return this.raw;},setItem(k,v){this.raw=v;}}};
-const modules=['planning','core','math','russian','social','math-extra','russian-extra','social-extra','packs','dashboard'];
+context.location={protocol:'file:'};
+const modules=['planning','core','math','russian','social','math-extra','russian-extra','social-extra','exam-social','exam-russian','exam-math','packs','ui','dashboard'];
 for(const name of modules)vm.runInNewContext(fs.readFileSync('src/'+name+'.js','utf8'),context,{filename:name+'.js'});
 function checks(){
  loadBank();
@@ -27,13 +28,13 @@ function checks(){
   assert.equal(before.stage,i);
   assert.equal(before.due,dayIndex());
   const task=plan(sub,'spaced')[0];
-  assert(task.variant>2&&task.id!==before.last);
+  assert(!task.examVariant&&task.variant>2&&task.id!==before.last);
   record(task.id,1);
   assert.equal(plan(sub,'spaced').length,0);
  }
  assert.equal(queue().length,0);
  record('math.1.1',0);
- assert(plan(sub,'errors').every(q=>q.variant>2));
+ assert(plan(sub,'errors').every(q=>!q.examVariant&&q.variant>2));
  day+=2;record('math.1.5',1);
  assert.equal(queue()[0].due,dayIndex()+2);
  day+=1;record('math.1.6',0);
@@ -70,7 +71,7 @@ function checks(){
  assert.equal(total(blocks,b=>b.minutes),45);
  assert(blocks[0].sub==='math'&&blocks[0].minutes>blocks[1].minutes);
  for(const b of blocks){
-  assert(b.tasks.length&&b.tasks.every(x=>x.variant>2&&x.sub===b.sub));
+  assert(b.tasks.length&&b.tasks.every(x=>!x.examVariant&&x.variant>2&&x.sub===b.sub));
   assert(total(b.tasks,estimatedMinutes)<=b.minutes);
  }
  const r=makeSession(sub,'daily',{minutes:blocks[0].minutes});
@@ -107,6 +108,54 @@ function checks(){
  assert.throws(()=>validateSave({...backup,packs:[]}));
  state=emptyState();installPacks();assert.equal(questions.size,before);
  state=validateSave(backup);installPacks();assert.equal(questions.size,before+1);
+ // Старый набор совпал с новым условием. История доступна, повторный импорт запрещён.
+ const old=structuredClone(backup),same=questions.get('math.1.903');
+ old.packs[0].tasks[0].prompt=same.prompt;
+ old.runs[0].edition='1.10';
+ assert.throws(()=>readPacks(old.packs));
+ state=validateSave(old);state.sub=sub;installPacks();
+ assert.equal(questions.get('math.1.1000').answer,pack.tasks[0].answer);
+ assert(!training(sub).some(q=>q.pack===pack.title));
+ assert.equal(plan(sub,'pack',{pack:pack.title}).length,0);
+ assert.match(packButtons(),/Совпадений с новыми пробниками — 1/);
+ assert.equal(readPacks([...old.packs,{...pack,title:'Второй',tasks:[{...pack.tasks[0],variant:1001}]}],1).size,2);
+ // Пользовательские варианты и прежние .3 и .4 не являются пробниками.
+ for(const variant of [903,904])assert.throws(()=>readPacks([{...pack,tasks:[{...pack.tasks[0],variant}]}]));
+ for(const subject of studyOrder){
+  for(const v of [3,4]){
+   state=emptyState();installPacks();
+   const r=makeSession(subject,'exam',{variant:v});
+   state.active[subject]=r;
+   const draft=structuredClone(state);
+   validateSave(draft);
+   for(const mutate of [
+    x=>x.rows.pop(),x=>x.rows.reverse(),x=>x.limit=10,x=>x.kind='quick',x=>x.edition='1.10',
+    x=>Object.assign(x.rows[0],{locked:true,points:0}),x=>x.rows[0].points=0,
+    x=>x.rows[0].id=subject+'.1.'+v,x=>x.rows[0].id=subject+'.1.'+(v===3?904:903)
+   ]){
+    const invalid=structuredClone(draft);mutate(invalid.active[subject]);assert.throws(()=>validateSave(invalid));
+   }
+   finish(r);validateSave(state);day++;
+   const st=statistics(subject);
+   assert.equal(st.mistakes.length,subjects[subject].count);
+   const onlyTraining=list=>{
+    assert(list.length);
+    for(const t of list)assert(!t.examVariant&&t.variant>2&&t.variant<900,t.id);
+   };
+   for(const mode of ['quick','diagnostic','timed','errors','spaced','weak','daily']){
+    onlyTraining(plan(subject,mode,{minutes:120}));
+   }
+   for(const {id} of r.rows){
+    const q=questions.get(id);
+    assert(training(subject).includes(questions.get(subject+'.'+q.n+'.'+v)));
+    for(const mode of ['errors','similar','number']){
+     const list=plan(subject,mode,{n:q.n,id});
+     onlyTraining(list);assert(list.every(x=>x.n===q.n));
+    }
+    onlyTraining(plan(subject,'topic',{topic:q.topic}));
+   }
+  }
+ }
  console.log('План, повторение, независимые пробники, цели, импорт и перенос данных проверены');
 }
 vm.runInNewContext('('+checks.toString()+')()',context,{filename:'planning-checks'});

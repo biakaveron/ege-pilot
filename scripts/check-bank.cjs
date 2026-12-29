@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={window:{},assert,console,structuredClone,document:{getElementById:()=>null},localStorage:{raw:null,getItem(){return this.raw;},setItem(k,v){this.raw=v;}}};
-for(const name of ['planning','core','math','russian','social','math-extra','russian-extra','social-extra','packs']){
+for(const name of ['planning','core','math','russian','social','math-extra','russian-extra','social-extra','exam-social','exam-russian','exam-math','packs']){
  vm.runInNewContext(fs.readFileSync('src/'+name+'.js','utf8'),context,{filename:name+'.js'});
 }
 function checks(){
@@ -12,15 +12,33 @@ function checks(){
   social:[...Array.from({length:16},(_,i)=>[0,2,8,11].includes(i)?1:2),2,2,3,3,3,4,3,4,6]
  };
  for(const [sub,s] of Object.entries(subjects)){
-  assert.equal(catalog[sub].length,300,sub);
+  assert.equal(catalog[sub].length,300+2*s.count,sub);
+  assert.equal(training(sub).length,300-2*s.count,sub);
+  assert.equal(examNumbers(sub).join(','),'1,2,3,4');
+  assert.equal(makeSession(sub,'exam',{variant:5}),null);
   const contents=new Set();
+  const previous=catalog[sub].filter(q=>!(q.examVariant>2));
   for(const q of catalog[sub]){
    assert(q.topic&&q.skill&&q.prompt&&q.explain&&Number.isInteger(q.variant)&&q.variant>0,q.id);
    assert.equal(q.max,expected[sub][q.n-1],q.id);
    assert([1,2,3].includes(q.level),q.id);
    const pattern=JSON.stringify([q.prompt.trim(),q.passage||'',(q.options||[]).slice().sort(),q.figure||'']);
    assert(!contents.has(pattern),'Повтор упражнения '+q.id);contents.add(pattern);
+   if(q.examVariant>2){
+    for(const old of previous.filter(t=>t.n===q.n)){
+     if(old.passage)assert(!q.passage?.includes(old.passage),'Повтор текста '+q.id);
+     // Общая инструкция может повторяться, прежний материал после неё — нет.
+     const body=old.prompt.split('\n\n').slice(1).join('\n\n').trim();
+     if(body.length>60)assert(!q.prompt.includes(body),'Фрагмент прежнего задания '+old.id+' внутри '+q.id);
+    }
+   }
    assert(!/undefined|NaN|\[object Object\]/.test(q.prompt+q.explain+(q.options||[]).join('')),q.id);
+   if(q.figure){
+    assert.match(q.figure,/^<svg\b.*<\/svg>$/s,q.id);
+    for(const attr of ['viewBox="','role="img"','aria-label="'])assert(q.figure.includes(attr),q.id);
+    assert(!/(?:<script|foreignObject|<image|\bon\w+\s*=|href=|NaN|undefined|Infinity)/i.test(q.figure),q.id);
+   }
+   if(sub==='social'&&[9,21].includes(q.n)||sub==='math'&&[8,11].includes(q.n))assert(q.figure,q.id);
    if(q.n>s.auto){
     assert.equal(q.type,'manual');
     assert.equal(evaluateManual(q,q.criteria.map(c=>c[1])),q.max,q.id);
@@ -36,14 +54,19 @@ function checks(){
     }
    }
   }
-  for(const v of [1,2]){
+  for(const v of [1,2,3,4]){
    const r=makeSession(sub,'exam',{variant:v});
+   assert.equal(examNumber(r),v);
    assert.equal(r.limit,s.minutes*60);
    assert.equal(r.rows.length,s.count);
    assert.equal(score(r).max,s.max);
    state.active[sub]=r;
    r.rows.forEach((row,i)=>{
     const q=questions.get(row.id);assert.equal(q.n,i+1);row.value=q.answer||'решение';
+    assert.equal(q.examVariant,v);
+    assert.equal(q.variant,v<=2?v:900+v);
+    assert(!training(sub).includes(q));
+    for(const answer of q.aliases||[])assert.equal(gradeShort(q,answer),q.max,q.id);
    });
    finish(r);assert.equal(score(r).pending,s.count-s.auto);
    for(const row of r.rows.filter(x=>x.points===null)){
@@ -58,15 +81,17 @@ function checks(){
    assert(group.length>=3,sub+' № '+n);
    for(const level of [0,1,2,3]){
     const tasks=plan(sub,'number',{n,level});
-    assert(tasks.every(q=>q.variant>2&&(!level||q.level===level)));
+    assert(tasks.every(q=>!q.examVariant&&q.variant>2&&(!level||q.level===level)));
     assert.equal(tasks.length,Math.min(8,group.filter(q=>!level||level===q.level).length));
    }
   }
   for(const mode of ['quick','diagnostic','timed','daily','similar']){
-   assert(plan(sub,mode,{id:sub+'.1.1',minutes:15}).every(q=>q.variant>2));
+   assert(plan(sub,mode,{id:sub+'.1.1',minutes:15}).every(q=>!q.examVariant&&q.variant>2));
   }
-  console.log(s.name,catalog[sub].length,'заданий, два варианта по',s.max);
+  console.log(s.name,catalog[sub].length,'заданий, четыре варианта по',s.max);
  }
+ assert.equal(builtins.size,1042);
+ assert.equal(Object.values(catalog).flat().filter(q=>q.examVariant).length,284);
  const q=questions.get('russian.27.1');
  assert.equal(evaluateManual(q,[0,...q.criteria.slice(1).map(c=>c[1])]),16);
  assert.equal(evaluateManual(questions.get('social.24.1'),[2,1]),2);

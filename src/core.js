@@ -23,7 +23,12 @@ function examLevel(sub,n){
  const [raised,high]=examLevels[sub];
  return high.includes(n)?'высокий':raised.includes(n)?'повышенный':'базовый';
 }
-const edition='1.10';
+const edition='1.11';
+// variant входит в постоянный ID. Номер пробника хранится отдельно, потому что
+// варианты заданий с суффиксами .3 и .4 уже используются в тренировках.
+const examSets={};
+const examNumber=r=>r?.kind==='exam'?questions.get(r.rows[0].id)?.examVariant:undefined;
+const examNumbers=sub=>[...examSets[sub].keys()].sort((a,b)=>a-b);
 let archive16;
 // Сохранённые ответы 1.6 должны открываться с тем же условием и порядком вариантов.
 // Наборы пользователя берём только из проверенной резервной копии.
@@ -45,12 +50,23 @@ function taskForRun(r,row,q=questions.get(row.id)){
 }
 function loadBank(){
  for(const [sub,s] of Object.entries(subjects)){
+  const sets=examSets[sub]=new Map();
   catalog[sub]=window.BANK[sub].map(item=>{
    const id=sub+'.'+item.n+'.'+item.variant;
    if(questions.has(id))throw Error('Повтор задания '+id);
    const q={level:item.type==='manual'?3:item.max===2||item.n>s.auto/2?2:1,...item,id,sub};
+   if(q.variant===1||q.variant===2)q.examVariant=q.variant;
+   if(q.examVariant){
+    if(!sets.has(q.examVariant))sets.set(q.examVariant,[]);
+    sets.get(q.examVariant).push(q);
+   }
    questions.set(id,q);return q;
   });
+  for(const [v,list] of sets){
+   list.sort((a,b)=>a.n-b.n);
+   if(list.length!==s.count||list.some((q,i)=>q.n!==i+1||(q.type==='manual')!==(q.n>s.auto))||
+      list.reduce((sum,q)=>sum+q.max,0)!==s.max)throw Error('Неверный состав пробника '+sub+' № '+v);
+  }
  }
  for(const [id,q] of questions)builtins.set(id,q);
 }
@@ -167,12 +183,12 @@ function validateSave(s){
  check(obj(s.labs)&&Array.isArray(s.labLog));
  if(typeof validLabs==='function')check(validLabs(s));
  check(validSchedule(s.schedule));
- const extra=readPacks(s.packs);
+ const extra=readPacks(s.packs,s.packs?.length);
  for(const [id,n] of Object.entries(s.goals))check(knownSub(id)&&validScore(n)&&n>0);
  for(const m of s.mocks)check(knownSub(m.sub)&&validScore(m.score)&&typeof m.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(m.date)&&Number.isFinite(Date.parse(m.date))&&new Date(m.date).toISOString().slice(0,10)===m.date);
  const ids=new Set();
  function validateRun(r,finished){
-  check(r&&(r.edition===undefined||r.edition===edition));
+  check(r&&(r.edition===undefined||r.edition==='1.10'||r.edition===edition));
   check(obj(r)&&typeof r.id==='string'&&/^[a-z0-9-]{1,60}$/.test(r.id)&&!ids.has(r.id));
   ids.add(r.id);
   check(knownSub(r.sub)&&Object.hasOwn(modes,r.kind)&&typeof r.title==='string'&&Number.isFinite(r.started)&&r.started>0&&Number.isFinite(r.limit)&&r.limit>=0);
@@ -180,9 +196,17 @@ function validateSave(s){
   check(finished?Number.isFinite(r.finished):!r.finished);
   check(Array.isArray(r.rows)&&r.rows.length>0&&r.rows.length<100&&Number.isInteger(r.index)&&r.index>=0&&r.index<r.rows.length);
   check(new Set(r.rows.map(x=>x.id)).size===r.rows.length);
+  if(r.kind==='exam'&&r.edition===edition){
+   const list=examSets[r.sub].get(builtins.get(r.rows[0].id)?.examVariant);
+   check(list&&list.length===r.rows.length&&list.every((q,i)=>q.id===r.rows[i].id));
+   check(r.limit===subjects[r.sub].minutes*60);
+  }
   for(const row of r.rows){
    const q=taskForRun(r,row,extra.get(row.id)||builtins.get(row.id)||null);
    check(q&&q.sub===r.sub&&typeof row.value==='string'&&Number.isFinite(row.seconds)&&row.seconds>=0);
+   if(q.examVariant>2&&!q.pack)check(r.edition===edition);
+   if(r.kind==='exam'&&!finished)check(!row.locked&&row.points==null);
+   if(r.edition===edition&&r.kind!=='exam')check(!q.examVariant);
    check(row.reason==null||row.reason===''||reasons.includes(row.reason));check(row.note==null||typeof row.note==='string');
    for(const flag of ['paper','invalid','locked','guessed','flagged'])check(row[flag]==null||typeof row[flag]==='boolean');
    check(row.scratch==null||typeof row.scratch==='string');
@@ -259,15 +283,15 @@ function statistics(sub){
  }
  const repeats=reviewQueue(runs);
  const mistakes=[...latest.values()].filter(x=>isMiss(x.row)||x.row.guessed)
-  .filter(x=>x.q.variant>2||repeats.some(t=>t.row===x.row&&!t.immediate));
+  .filter(x=>!x.q.examVariant||repeats.some(t=>t.row===x.row&&!t.immediate));
  const numbers=[...byNumber.values()];
  const weak=numbers.filter(g=>mistakes.some(x=>x.q.n===g.key)&&priority(g)>0).sort((a,b)=>priority(b)-priority(a));
  return {runs,topics:[...records.values()],numbers,skills:[...skills.values()],latest,weak,mistakes,repeats};
 }
-const training=sub=>catalog[sub].filter(q=>q.variant>2);
+const training=sub=>catalog[sub].filter(q=>!q.examVariant);
 const variants=(sub,n)=>training(sub).filter(q=>q.n===n);
 function plan(sub,kind,config={}){
- if(kind==='exam')return catalog[sub].filter(q=>q.variant===config.variant&&q.variant<=2).sort((a,b)=>a.n-b.n);
+ if(kind==='exam')return examSets[sub].get(config.variant)?.slice()||[];
  const bank=training(sub).filter(q=>!config.level||q.level===config.level),stats=statistics(sub);
  // Новые задания идут раньше повторных. Для повторных сначала берём давно решённые.
  const unseen=pool=>shuffled(pool).sort((a,b)=>(stats.latest.get(a.id)?.r.finished||0)-(stats.latest.get(b.id)?.r.finished||0));
@@ -285,7 +309,7 @@ function plan(sub,kind,config={}){
  if(kind==='errors'){
   const list=new Map();
   for(const {q} of stats.mistakes.filter(x=>!config.id||x.q.id===config.id)){
-   const task=q.variant>2?q:unseen(variants(sub,q.n))[0];
+   const task=q.examVariant?unseen(variants(sub,q.n))[0]:q;
    list.set(task.id,task);
   }
   return [...list.values()].slice(0,10);

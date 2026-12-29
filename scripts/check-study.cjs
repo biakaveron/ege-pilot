@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={window:{},assert,console,structuredClone,document:{getElementById:()=>null},localStorage:{raw:null,getItem(){return this.raw;},setItem(k,v){this.raw=v;}}};
-for(const name of ['planning','core','math','russian','social','math-extra','russian-extra','social-extra','packs','ui','lab','lab-social','lab-russian','lab-math','exam','weekly']){
+for(const name of ['planning','core','math','russian','social','math-extra','russian-extra','social-extra','exam-social','exam-russian','exam-math','packs','ui','lab','lab-social','lab-russian','lab-math','exam','weekly']){
  context.location={protocol:'file:'};
  vm.runInNewContext(fs.readFileSync('src/'+name+'.js','utf8'),context,{filename:name+'.js'});
 }
@@ -67,7 +67,8 @@ function checks(){
  state.active.social=r;finish(r);
  r.finished=ms(1);r.started=r.finished-900000;r.expired=false;
  assert(strategy(r).some(x=>x.includes('№ 1')));
- const correct={...r,id:'fixed',kind:'quick',rows:[{...r.rows[0],value:questions.get(r.rows[0].id).answer,points:1}],finished:ms(2)};
+ // В старой истории задания пробника могли встречаться в обычных тренировках.
+ const correct={...r,edition:undefined,id:'fixed',kind:'quick',rows:[{...r.rows[0],value:questions.get(r.rows[0].id).answer,points:1}],finished:ms(2)};
  state.runs.unshift(correct);
  state.labLog=[{code:key,at:ms(-1),index:0,seconds:10,ok:false},{code:key,at:ms(3),index:0,seconds:12,ok:true}];
  const w=weekStats(Monday);

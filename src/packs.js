@@ -1,14 +1,20 @@
 // Импортируются только данные. Идентификаторы 1000+ зарезервированы
 // для локальных наборов, контрольные задания нельзя заменить.
 const builtins=new Map();
-function readPacks(packs){
+function readPacks(packs,savedCount=0){
  const extra=new Map(),titles=new Set(),seen=new Set();
  const requireValue=v=>{if(!v)throw Error('Проверь формат, номера, ответы и уникальность заданий в наборе.');};
  const text=(x,max=6000)=>typeof x==='string'&&x.trim().length>0&&x.length<=max;
  requireValue(Array.isArray(packs)&&packs.length<=50);
  const signature=q=>JSON.stringify([q.sub,q.prompt.trim(),q.passage||'',(q.options||[]).slice().sort()]);
- if(packs.length)for(const item of builtins.values())seen.add(signature(item));
- for(const pack of packs){
+ // Совпадение с новым пробником не должно мешать открыть старую историю.
+ // Исходный ответ оставляем в архиве, в новые тренировки его не выдаём.
+ const newExams=new Map();
+ if(packs.length)for(const item of builtins.values()){
+  if(item.examVariant>2)newExams.set(signature(item),item.examVariant);
+  else seen.add(signature(item));
+ }
+ for(const [index,pack] of packs.entries()){
   requireValue(pack?.format==='vector-1'&&knownSub(pack.sub)&&text(pack.title,60)&&!titles.has(pack.title));
   titles.add(pack.title);
   requireValue(Array.isArray(pack.tasks)&&pack.tasks.length&&pack.tasks.length<=100);
@@ -47,13 +53,18 @@ function readPacks(packs){
     }
     requireValue(gradeShort(q,q.answer)===q.max);
    }
-   const key=signature(q);requireValue(!seen.has(key));seen.add(key);extra.set(id,q);
+   const key=signature(q);
+   if(newExams.has(key)){
+    requireValue(index<savedCount);
+    q.examVariant=newExams.get(key);
+   }
+   requireValue(!seen.has(key));seen.add(key);extra.set(id,q);
   }
  }
  return extra;
 }
 function installPacks(){
- const extra=readPacks(state.packs);
+ const extra=readPacks(state.packs,state.packs.length);
  questions.clear();
  for(const [id,q] of builtins)questions.set(id,q);
  for(const [id,q] of extra)questions.set(id,q);
@@ -65,7 +76,7 @@ async function addPack(file){
  let pack;
  try{pack=JSON.parse(await file.text());}catch{throw Error('Не удалось прочитать файл JSON.');}
  const packs=[...state.packs,pack];
- readPacks(packs);
+ readPacks(packs,state.packs.length);
  if(!confirm(`Добавить набор «${pack.title}»? Заданий — ${pack.tasks.length}.`))return;
  const prev=state.packs;
  state.packs=packs;save();

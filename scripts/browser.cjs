@@ -59,7 +59,7 @@ async function checkUpdate(browser,base,work) {
     await go(p,'mistakes');
     assert.equal(await p.locator('.intervals').count(),1);
     await p.locator('[data-mode=errors][data-id]').click();
-    assert(await p.evaluate(()=>questions.get(current.rows[0].id).variant>2));
+    assert(await p.evaluate(()=>!questions.get(current.rows[0].id).examVariant));
     await go(p,'settings');
     assert.equal(await p.locator('#goals input[name=math]').inputValue(),'84');
     await p.locator('[name=minutes]').fill('60');
@@ -68,7 +68,7 @@ async function checkUpdate(browser,base,work) {
     await p.reload();
     assert.equal(await p.evaluate(()=>state.schedule.minutes),60);
     await p.locator('[data-subject=russian]').click();
-    assert(await p.evaluate(()=>current.kind==='daily'&&current.rows.every(x=>questions.get(x.id).variant>2)));
+    assert(await p.evaluate(()=>current.kind==='daily'&&current.rows.every(x=>!questions.get(x.id).examVariant)));
     await go(p,'practice');
     await p.locator('[data-level="1"]').click();
     assert(await p.locator('[data-mode=number]').count()>0);
@@ -78,7 +78,7 @@ async function checkUpdate(browser,base,work) {
     await p.locator('#packFile').setInputFiles({name:'extra.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sample))});
     await p.locator('[data-mode=pack]').waitFor();
     await p.reload();
-    assert.equal(await p.evaluate(()=>questions.size),901);
+    assert.deepEqual(await p.evaluate(()=>[builtins.size,questions.size-builtins.size]),[1042,sample.tasks.length]);
     for (const target of ['settings','progress','mistakes','practice','exams','home']){
       await go(p,target);
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Горизонтальная прокрутка '+target);
@@ -214,6 +214,7 @@ async function main() {
     await checkUpdate(browser,base,work);
     await require('./study-browser.cjs')(browser,base,work);
     await require('./revision-browser.cjs')(browser,base,work);
+    await require('./exams-browser.cjs')(browser,base,work);
     assert.deepEqual(failures, [], `Ошибки браузера: ${failures.join('; ')}`);
     console.log(`Playwright сценарии завершены; порт ${port}; предзапусковая выборка ${snapshot.trim().split(/\r?\n/).length} строк.`);
   } finally {

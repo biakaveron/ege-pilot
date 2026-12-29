@@ -12,6 +12,7 @@ def read(name):
     return (src / name).read_text(encoding='utf-8')
 
 scripts = ['core', 'archive-16', 'math', 'russian', 'social', 'math-extra', 'russian-extra', 'social-extra',
+           'exam-social', 'exam-russian', 'exam-math',
            'planning', 'packs', 'ui', 'dashboard', 'lab', 'lab-social', 'lab-russian', 'lab-math',
            'exam', 'weekly', 'session']
 js = '\n;\n'.join(read(name + '.js') for name in scripts)

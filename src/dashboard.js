@@ -40,7 +40,12 @@ function packSettings(){
 }
 function packButtons(){
  const packs=state.packs.filter(p=>p.sub===state.sub);
- return packs.length?panel('Мои наборы',packs.map(p=>startBtn('pack',esc(p.title)+' · '+p.tasks.length,'soft',`data-pack="${esc(p.title)}"`)).join(' ')):'';
+ if(!packs.length)return '';
+ const counts=new Map();
+ for(const q of training(state.sub))if(q.pack)counts.set(q.pack,(counts.get(q.pack)||0)+1);
+ const hidden=packs.reduce((n,p)=>n+p.tasks.length-(counts.get(p.title)||0),0);
+ const buttons=packs.filter(p=>counts.has(p.title)).map(p=>startBtn('pack',esc(p.title)+' · '+counts.get(p.title),'soft',`data-pack="${esc(p.title)}"`)).join(' ');
+ return panel('Мои наборы',buttons+(hidden?`<p>Совпадений с новыми пробниками — ${hidden}. Эти задания остались в истории и исключены из тренировок.</p>`:''));
 }
 function repeatPanel(st){
  const queue=st.repeats,day=dayIndex(),due=queue.filter(t=>t.due<=day);
