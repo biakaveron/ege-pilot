@@ -7,7 +7,8 @@ const subjects={
 };
 const modes={
  diagnostic:'Диагностика',quick:'Короткий тест',topic:'По теме',number:'По номеру',timed:'На время',
- weak:'Слабые места',errors:'Работа над ошибками',exam:'Пробник',similar:'Похожее задание'
+ weak:'Слабые места',errors:'Работа над ошибками',exam:'Пробник',similar:'Похожее задание',
+ daily:'План на день',spaced:'Повторение',pack:'Дополнительный набор'
 };
 const reasons=['Не знаю тему','Не вспомнил правило','Ошибка в вычислениях','Не понял условие','Невнимательность','Не хватило времени','Ошибка в оформлении','Другое'];
 const questions=new Map(),catalog={};
@@ -16,10 +17,11 @@ function loadBank(){
   catalog[sub]=window.BANK[sub].map(item=>{
    const id=sub+'.'+item.n+'.'+item.variant;
    if(questions.has(id))throw Error('Повтор задания '+id);
-   const q={...item,id,sub};
+   const q={level:item.type==='manual'?3:item.max===2||item.n>s.auto/2?2:1,...item,id,sub};
    questions.set(id,q);return q;
   });
  }
+ for(const [id,q] of questions)builtins.set(id,q);
 }
 const cleanText=s=>String(s??'').normalize('NFC').trim().toLowerCase().replace(/ё/g,'е').replace(/[\s\u00ad]+/g,'');
 const asNumber=s=>String(s).trim().replace(/−/g,'-').replace(',','.');
@@ -39,6 +41,7 @@ function gradeShort(q,raw){
   const canonical=x=>asNumber(x).replace(/^\+/,'').replace(/^(-?)0+(?=\d)/,'$1').replace(/^(-?)\./,'$10.').replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'').replace(/^-0$/,'0');
   return allowed.some(a=>canonical(a)===canonical(v))?q.max:0;
  }
+ if(q.type==='text'&&q.sub==='russian'&&q.n===26)return allowed.includes(v)?q.max:0;
  if(q.type==='text')return allowed.some(a=>cleanText(a)===cleanText(v))?q.max:0;
  return Math.max(...allowed.map(key=>{
   const got=parts(v,key),correct=parts(key,key);
@@ -87,13 +90,17 @@ const reviewService=(()=>{
 })();
 window.EgeReview=reviewService;
 const key='vector-ege-2027-v1';
-const emptyState=()=>({version:1,goals:{},mocks:[],active:{},runs:[],sub:'math',seen:0});
+const emptyState=()=>({version:1,goals:{},mocks:[],active:{},runs:[],sub:'math',seen:0,packs:[],schedule:defaultSchedule()});
 const knownSub=s=>typeof s==='string'&&Object.hasOwn(subjects,s);
 const validScore=n=>Number.isInteger(n)&&n>=0&&n<=100;
 function validateSave(s){
  const check=v=>{if(!v)throw Error('Файл повреждён или от другой версии приложения.');};
  const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
  check(s?.version===1&&knownSub(s.sub)&&obj(s.active)&&obj(s.goals)&&Array.isArray(s.runs)&&Array.isArray(s.mocks));
+ if(s.schedule===undefined)s.schedule=defaultSchedule();
+ if(s.packs===undefined)s.packs=[];
+ check(validSchedule(s.schedule));
+ const extra=readPacks(s.packs);
  for(const [id,n] of Object.entries(s.goals))check(knownSub(id)&&validScore(n)&&n>0);
  for(const m of s.mocks)check(knownSub(m.sub)&&validScore(m.score)&&typeof m.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(m.date)&&Number.isFinite(Date.parse(m.date))&&new Date(m.date).toISOString().slice(0,10)===m.date);
  const ids=new Set();
@@ -101,14 +108,15 @@ function validateSave(s){
   check(obj(r)&&typeof r.id==='string'&&/^[a-z0-9-]{1,60}$/.test(r.id)&&!ids.has(r.id));
   ids.add(r.id);
   check(knownSub(r.sub)&&Object.hasOwn(modes,r.kind)&&typeof r.title==='string'&&Number.isFinite(r.started)&&r.started>0&&Number.isFinite(r.limit)&&r.limit>=0);
+  check(r.budget===undefined||r.kind==='daily'&&Number.isInteger(r.budget)&&r.budget>=1&&r.budget<=240);
   check(finished?Number.isFinite(r.finished):!r.finished);
   check(Array.isArray(r.rows)&&r.rows.length>0&&r.rows.length<100&&Number.isInteger(r.index)&&r.index>=0&&r.index<r.rows.length);
   check(new Set(r.rows.map(x=>x.id)).size===r.rows.length);
   for(const row of r.rows){
-   const q=questions.get(row.id);
+   const q=extra.get(row.id)||builtins.get(row.id);
    check(q&&q.sub===r.sub&&typeof row.value==='string'&&Number.isFinite(row.seconds)&&row.seconds>=0);
    check(row.reason==null||row.reason===''||reasons.includes(row.reason));check(row.note==null||typeof row.note==='string');
-   for(const flag of ['paper','invalid','locked'])check(row[flag]==null||typeof row[flag]==='boolean');
+   for(const flag of ['paper','invalid','locked','guessed'])check(row[flag]==null||typeof row[flag]==='boolean');
    check(!row.paper||q.type==='manual');check(!row.locked||q.type!=='manual');
    check(!row.invalid||q.type==='manual'&&q.sub==='russian');
    check(row.points==null||Number.isInteger(row.points)&&row.points>=0&&row.points<=q.max);
@@ -125,7 +133,7 @@ let state=emptyState(),blocked=false,warning='',lastStored=null,damaged=null;
 function restore(){
  try{
   lastStored=localStorage.getItem(key);
-  if(lastStored!==null)state=validateSave(JSON.parse(lastStored));
+  if(lastStored!==null){state=validateSave(JSON.parse(lastStored));installPacks();}
  }catch{
   damaged=lastStored;blocked=true;
   warning='Не удалось прочитать данные. Автосохранение отключено. Скачай текущие результаты в настройках до выхода.';
@@ -179,14 +187,18 @@ function statistics(sub){
    group.loss+=q.max-row.points;group.seconds+=row.seconds;
   }
  }
- const weak=[...byNumber.values()].filter(g=>g.loss).sort((a,b)=>b.loss-a.loss||b.loss/b.max-a.loss/a.max);
- const mistakes=[...latest.values()].filter(x=>isMiss(x.row));
- const active=weak.filter(g=>mistakes.some(x=>x.q.n===g.key));
- return {runs,topics:[...records.values()],numbers:[...byNumber.values()],skills:[...skills.values()],latest,weak:active,mistakes};
+ const repeats=reviewQueue(runs);
+ const mistakes=[...latest.values()].filter(x=>isMiss(x.row)||x.row.guessed)
+  .filter(x=>x.q.variant>2||repeats.some(t=>t.row===x.row&&!t.immediate));
+ const numbers=[...byNumber.values()];
+ const weak=numbers.filter(g=>mistakes.some(x=>x.q.n===g.key)&&priority(g)>0).sort((a,b)=>priority(b)-priority(a));
+ return {runs,topics:[...records.values()],numbers,skills:[...skills.values()],latest,weak,mistakes,repeats};
 }
-const variants=(sub,n)=>catalog[sub].filter(q=>q.n===n);
+const training=sub=>catalog[sub].filter(q=>q.variant>2);
+const variants=(sub,n)=>training(sub).filter(q=>q.n===n);
 function plan(sub,kind,config={}){
- const bank=catalog[sub],stats=statistics(sub);
+ if(kind==='exam')return catalog[sub].filter(q=>q.variant===config.variant&&q.variant<=2).sort((a,b)=>a.n-b.n);
+ const bank=training(sub).filter(q=>!config.level||q.level===config.level),stats=statistics(sub);
  // Новые задания идут раньше повторных. Для повторных сначала берём давно решённые.
  const unseen=pool=>shuffled(pool).sort((a,b)=>(stats.latest.get(a.id)?.r.finished||0)-(stats.latest.get(b.id)?.r.finished||0));
  const pool=bank.filter(q=>q.type!=='manual');
@@ -195,10 +207,19 @@ function plan(sub,kind,config={}){
   for(const q of list)if(!unique.has(q.n))unique.set(q.n,q);
   return [...unique.values(),...list.filter(q=>unique.get(q.n)!==q)].slice(0,count);
  };
- if(kind==='exam')return bank.filter(q=>q.variant===config.variant).sort((a,b)=>a.n-b.n);
- if(kind==='number')return unseen(variants(sub,config.n)).slice(0,8);
+ if(kind==='daily')return dayTasks(sub,stats,config.minutes);
+ if(kind==='spaced')return stats.repeats.filter(t=>t.due<=dayIndex()&&(!config.n||t.n===config.n)).slice(0,10).map(t=>nextReview(t,stats));
+ if(kind==='pack')return unseen(bank.filter(q=>q.pack===config.pack)).slice(0,10);
+ if(kind==='number')return unseen(bank.filter(q=>q.n===config.n)).slice(0,8);
  if(kind==='topic')return spread(unseen(bank.filter(q=>q.topic===config.topic)),10);
- if(kind==='errors')return stats.mistakes.filter(x=>!config.id||x.q.id===config.id).slice(0,10).map(x=>x.q);
+ if(kind==='errors'){
+  const list=new Map();
+  for(const {q} of stats.mistakes.filter(x=>!config.id||x.q.id===config.id)){
+   const task=q.variant>2?q:unseen(variants(sub,q.n))[0];
+   list.set(task.id,task);
+  }
+  return [...list.values()].slice(0,10);
+ }
  if(kind==='similar'){
   const q=questions.get(config.id);
   return unseen(variants(sub,q.n).filter(o=>o.id!==q.id)).slice(0,1);
@@ -220,11 +241,12 @@ function plan(sub,kind,config={}){
  }
  return spread(unseen(pool),kind==='timed'?5:10);
 }
-function makeSession(sub,kind,config){
+function makeSession(sub,kind,config={}){
  const list=plan(sub,kind,config);
  if(!list.length)return null;
  const title=modes[kind]+(kind==='exam'?' · вариант '+config.variant:config.topic?' · '+config.topic:config.n?' · № '+config.n:'');
  return {id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),sub,kind,title,started:Date.now(),
+  ...(kind==='daily'?{budget:config.minutes}:{}),
   limit:(kind==='exam'?subjects[sub].minutes:kind==='timed'?10:0)*60,index:0,
   rows:list.map(q=>({id:q.id,value:'',seconds:0}))};
 }

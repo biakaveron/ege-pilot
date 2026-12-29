@@ -6,6 +6,8 @@ self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(version);
   await cache.addAll(assets.map(url=>new Request(url,{cache:'reload'})));
+  // Новые открытия сразу используют полную сборку. Текущие занятия не перезагружаем.
+  await self.skipWaiting();
  })());
 });
 self.addEventListener('activate',event=>{

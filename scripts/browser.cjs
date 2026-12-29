@@ -34,6 +34,60 @@ function serverFor() {
 const click = (page, act) => page.locator(`[data-act="${act}"]`).first().click();
 const go = (page, target) => page.locator(`[data-act="go"][data-page="${target}"]`).first().click();
 
+async function checkUpdate(browser,base,work) {
+  const context=await browser.newContext({viewport:{width:360,height:800}});
+  const errors=[];
+  try{
+    const p=await context.newPage();
+    p.setDefaultTimeout(4500);
+    p.on('pageerror',err=>errors.push(err.message));
+    await p.goto(base);
+    await p.evaluate(async()=>{
+      await navigator.serviceWorker.ready;
+      const old={version:1,goals:{math:84},sub:'math',runs:[],seen:0,mocks:[],active:{
+        math:{id:'old-draft',sub:'math',kind:'quick',title:'Короткий тест',index:0,limit:0,
+          started:Date.now(),rows:[{id:'math.1.1',seconds:50,value:'24'}]}}};
+      localStorage.setItem('vector-ege-2027-v1',JSON.stringify(old));
+    });
+    await context.setOffline(true);
+    await p.reload();
+    await click(p,'resume');
+    assert.equal(await p.locator('#answer').inputValue(),'24');
+    await p.locator('#guess').check();
+    await click(p,'finish');
+    assert.equal(await p.evaluate(()=>score(current).earned),1);
+    await go(p,'mistakes');
+    assert.equal(await p.locator('.intervals').count(),1);
+    await p.locator('[data-mode=errors][data-id]').click();
+    assert(await p.evaluate(()=>questions.get(current.rows[0].id).variant>2));
+    await go(p,'settings');
+    assert.equal(await p.locator('#goals input[name=math]').inputValue(),'84');
+    await p.locator('[name=minutes]').fill('60');
+    await p.locator('[name=weight-social]').selectOption('3');
+    await p.locator('#schedule button').click();
+    await p.reload();
+    assert.equal(await p.evaluate(()=>state.schedule.minutes),60);
+    await p.locator('[data-subject=russian]').click();
+    assert(await p.evaluate(()=>current.kind==='daily'&&current.rows.every(x=>questions.get(x.id).variant>2)));
+    await go(p,'practice');
+    await p.locator('[data-level="1"]').click();
+    assert(await p.locator('[data-mode=number]').count()>0);
+    await go(p,'settings');
+    const sample=await p.evaluate(()=>samplePack);
+    p.once('dialog',d=>d.accept());
+    await p.locator('#packFile').setInputFiles({name:'extra.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sample))});
+    await p.locator('[data-mode=pack]').waitFor();
+    await p.reload();
+    assert.equal(await p.evaluate(()=>questions.size),901);
+    for (const target of ['settings','progress','mistakes','practice','exams','home']){
+      await go(p,target);
+      assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Горизонтальная прокрутка '+target);
+      if(target==='progress')await p.screenshot({path:path.join(work,'ege-progress.png'),fullPage:true});
+    }
+    assert.deepEqual(errors,[]);
+  }finally{await context.close();}
+}
+
 async function main() {
   const snapshot = checkHost();
   let server, browser, context;
@@ -156,6 +210,7 @@ async function main() {
       else assert.equal(body,'broken');
     }
     assert.equal(await page.evaluate(()=>localStorage.getItem(key)),'broken');
+    await checkUpdate(browser,base,work);
     assert.deepEqual(failures, [], `Ошибки браузера: ${failures.join('; ')}`);
     console.log(`Playwright сценарии завершены; порт ${port}; предзапусковая выборка ${snapshot.trim().split(/\r?\n/).length} строк.`);
   } finally {

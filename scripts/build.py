@@ -11,10 +11,11 @@ docs.mkdir(exist_ok=True)
 def read(name):
     return (src / name).read_text(encoding='utf-8')
 
-scripts = ['core', 'math', 'russian', 'social', 'ui', 'session']
+scripts = ['core', 'math', 'russian', 'social', 'math-extra', 'russian-extra', 'social-extra',
+           'planning', 'packs', 'ui', 'dashboard', 'session']
 js = '\n;\n'.join(read(name + '.js') for name in scripts)
 html = read('index.html')
-css = read('style.css')
+css = read('style.css') + '\n' + read('dashboard.css')
 files = {'index.html':html, 'style.css':css, 'app.js':js, 'manifest.webmanifest':read('manifest.webmanifest')}
 for name, data in files.items():
     (docs / name).write_bytes(data.encode())

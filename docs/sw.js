@@ -1,11 +1,13 @@
 const prefix='vector-ege:'+self.registration.scope+':';
-const version=prefix+'c95699ec70111d26';
+const version=prefix+'615e8127ee112073';
 const local=path=>new URL(path,self.registration.scope).href;
 const assets=['index.html','app.js','style.css','manifest.webmanifest','icon-192.png','icon-512.png'].map(local);
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(version);
   await cache.addAll(assets.map(url=>new Request(url,{cache:'reload'})));
+  // Новые открытия сразу используют полную сборку. Текущие занятия не перезагружаем.
+  await self.skipWaiting();
  })());
 });
 self.addEventListener('activate',event=>{

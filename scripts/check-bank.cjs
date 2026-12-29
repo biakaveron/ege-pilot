@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const context={window:{},assert,console,structuredClone,document:{getElementById:()=>null},localStorage:{raw:null,getItem(){return this.raw;},setItem(k,v){this.raw=v;}}};
-for(const name of ['core','math','russian','social']){
+for(const name of ['planning','core','math','russian','social','math-extra','russian-extra','social-extra','packs']){
  vm.runInNewContext(fs.readFileSync('src/'+name+'.js','utf8'),context,{filename:name+'.js'});
 }
 function checks(){
@@ -12,9 +12,15 @@ function checks(){
   social:[...Array.from({length:16},(_,i)=>[0,2,8,11].includes(i)?1:2),2,2,3,3,3,4,3,4,6]
  };
  for(const [sub,s] of Object.entries(subjects)){
+  assert.equal(catalog[sub].length,300,sub);
+  const contents=new Set();
   for(const q of catalog[sub]){
    assert(q.topic&&q.skill&&q.prompt&&q.explain&&Number.isInteger(q.variant)&&q.variant>0,q.id);
    assert.equal(q.max,expected[sub][q.n-1],q.id);
+   assert([1,2,3].includes(q.level),q.id);
+   const pattern=JSON.stringify([q.prompt.trim(),q.passage||'',(q.options||[]).slice().sort()]);
+   assert(!contents.has(pattern),'Повтор упражнения '+q.id);contents.add(pattern);
+   assert(!/undefined|NaN|\[object Object\]/.test(q.prompt+q.explain+(q.options||[]).join('')),q.id);
    if(q.n>s.auto){
     assert.equal(q.type,'manual');
     assert.equal(evaluateManual(q,q.criteria.map(c=>c[1])),q.max,q.id);
@@ -47,6 +53,18 @@ function checks(){
   }
   assert.equal(plan(sub,'quick').length,10);assert.equal(plan(sub,'timed').length,5);
   assert.equal(new Set(plan(sub,'diagnostic').map(q=>q.n)).size,8);
+  for(let n=1;n<=s.count;n++){
+   const group=variants(sub,n);
+   assert(group.length>=3,sub+' № '+n);
+   for(const level of [0,1,2,3]){
+    const tasks=plan(sub,'number',{n,level});
+    assert(tasks.every(q=>q.variant>2&&(!level||q.level===level)));
+    assert.equal(tasks.length,Math.min(8,group.filter(q=>!level||level===q.level).length));
+   }
+  }
+  for(const mode of ['quick','diagnostic','timed','daily','similar']){
+   assert(plan(sub,mode,{id:sub+'.1.1',minutes:15}).every(q=>q.variant>2));
+  }
   console.log(s.name,catalog[sub].length,'заданий, два варианта по',s.max);
  }
  const q=questions.get('russian.27.1');
