@@ -1,0 +1,144 @@
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const paths={
+ home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
+ practice:'M3 6l9-4 9 4-9 4z M3 11l9 4 9-4 M3 16l9 4 9-4',
+ exams:'M7 4H4v17h16V4h-3 M8 2h8v5H8z M8 12h8 M8 16h6',
+ mistakes:'M5 5a10 10 0 1 1-2 12 M5 1v5H1 M12 7v6 M12 17v.1',
+ progress:'M3 3v18h18 M7 16v-5 M12 16V4 M17 16V8',
+ settings:'M3 6h6 M13 6h8 M3 18h10 M17 18h4 M9 3v6h4V3z M13 15v6h4v-6z',
+ arrow:'M4 12h16 M14 6l6 6-6 6',math:'M3 19L16 4l5 15z M12 19l4-15 M5 10h5',
+ russian:'M2 19L9 4l7 15 M5 14h8 M16 11c7-4 6 5 5 8 M21 15c-8-2-7 6 0 3',
+ social:'M2 8l10-5 10 5z M3 21h18 M5 18v-7 M12 18v-7 M19 18v-7',
+ clock:'M12 2a10 10 0 1 0 .01 0 M12 6v6l4 2',
+ aim:'M12 2a10 10 0 1 0 10 10 M12 7a5 5 0 1 0 5 5 M12 12L22 2 M17 2h5v5',
+ check:'M4 12l5 5L20 6',edit:'M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4',
+};
+const icon=k=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
+const nav={home:'Обзор',practice:'Тренировка',exams:'Пробники',mistakes:'Ошибки',progress:'Прогресс',settings:'Настройки'};
+const names=Object.keys(subjects);
+const showDate=ms=>new Date(ms).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'});
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const minuteTime=n=>Math.floor(n/60)+' ч '+n%60+' мин';
+const duration=n=>[...(n>=3600?[Math.floor(n/3600)]:[]),Math.floor(n/60)%60,Math.floor(n%60)].map(v=>String(v).padStart(2,'0')).join(':');
+const btn=(a,t,c='soft',data='')=>`<button class="${c}" data-act="${a}" ${data}>${t}</button>`;
+const startBtn=(mode,title,cls='primary',extra='')=>btn('start',title,cls,`data-mode="${mode}" ${extra}`);
+const goBtn=(p,title,c='link')=>btn('go',title,c,`data-page="${p}"`);
+const runBtn=(r,label,c='link',extra='')=>btn('review',label,c,`data-id="${r.id}" ${extra}`);
+const panel=(title,body,action='')=>`<section class="panel"><div class="line"><h2>${title}</h2>${action}</div>${body}</section>`;
+const empty=msg=>`<p class="quiet">${msg}</p>`;
+const getMocks=k=>state.mocks.filter(x=>x.sub===k).sort((a,b)=>b.date.localeCompare(a.date));
+const smallIcon=k=>`<span class="symbol ${k}">${icon(subjects[k].icon)}</span>`;
+function logo(){
+ return `<div class="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#153f3d"/><path d="M7 12l10 19L32 8 17 21z" fill="#c1f782"/><path d="M21 27l11-12v12z" fill="#71c7af"/></svg><div>Вектор<small>ЕГЭ 2027</small></div></div>`;
+}
+function art(){
+ return `<svg class="art" viewBox="0 0 320 260" aria-hidden="true">
+ <g fill="none" stroke="#92d7bb" stroke-width="1" opacity=".5">${[36,65,94,123,152,181].map(r=>`<circle cx="181" cy="126" r="${r}"/>`).join('')}
+ <path stroke-dasharray="3 6" d="M0 126h320 M181 0v260 M60 5l242 242 M58 249L304 3"/></g>
+ <g fill="#bff797">${Array.from({length:48},(_,i)=>`<rect transform="rotate(${7.5*i} 181 126)" x="180" y="12" width="1.4" height="${i%3?4:9}"/>`).join('')}</g>
+ <path d="M18 238L90 215L123 157L181 126L258 50" fill="none" stroke="#c1f782" stroke-width="3"/>
+ <path d="M225 58L271 37L252 85L248 60Z" fill="#c1f782"/>
+ ${[[90,215],[123,157],[181,126]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="6" fill="#184442" stroke="#c1f782" stroke-width="3"/>`).join('')}</svg>`;
+}
+let page='home',current=null,filter='all',ready=location.protocol==='file:',offlineText='',flash='';
+function menu(){
+ return `<aside>${logo()}<nav>${Object.entries(nav).map(([k,v])=>goBtn(k,icon(k)+`<span>${v}</span>`,page===k?'on':'')).join('')}</nav>
+ <div class="status"></div></aside>`;
+}
+function status(){
+ document.querySelectorAll('.status').forEach(el=>{
+  el.classList.toggle('ready',ready);
+  el.textContent=ready?(location.protocol==='file:'?'Автономный файл':navigator.onLine?'Доступно офлайн':'Офлайн'):offlineText||'Подготовка офлайн…';
+ });
+}
+function tabs(){
+ return `<div class="tabs">${names.map(k=>btn('sub',subjects[k].name,k===state.sub?'on':'',`data-sub="${k}" aria-pressed="${k===state.sub}"`)).join('')}</div>`;
+}
+function subjectCards(){
+ return `<div class="line heading"><h2>Мои предметы</h2>${goBtn('settings',icon('edit')+' Настроить цели')}</div><div class="cards">${names.map(k=>{
+  const active=k===state.sub,goal=state.goals[k],mock=getMocks(k)[0],r=state.runs.find(x=>x.sub===k);
+  return btn('sub',`<span class="line">${smallIcon(k)}<span class="radio">${active?icon('check'):''}</span></span><b>${subjects[k].name}</b>
+  <span>${subjects[k].label}</span><span class="foot"><span>Цель <strong>${goal?goal+' / 100':'не задана'}</strong></span>
+  <small>${mock?'Пробник · '+mock.score+' / 100':r?'Последний тест · '+score(r).earned+' из '+score(r).graded:'Нет результатов'}</small></span>`,
+  'card '+(active?'active':''),`data-sub="${k}" aria-pressed="${active}"`);
+ }).join('')}</div>`;
+}
+function recommendation(st){
+ const sub=state.sub,r=state.active[sub],pending=st.runs.find(x=>score(x).pending),weak=st.weak[0];
+ if(r)return [esc(r.title),`Заполнено ${r.rows.filter(isAnswered).length} из ${r.rows.length}. ${r.limit?'Таймер идёт.':warning?'Ответы в этой вкладке.':'Ответы сохранены на устройстве.'}`,btn('resume','Продолжить '+icon('arrow'),'lime')];
+ if(pending)return ['Проверь решения',`Осталось оценить заданий — ${score(pending).pending}. Сверь свои ответы с разбором и критериями.`,runBtn(pending,'К самопроверке '+icon('arrow'),'lime','data-filter="pending"')];
+ if(weak){
+  const {q,r:attempt}=st.mistakes.find(x=>x.q.n===weak.key);
+  if(weak.items.some(x=>x.r.finished>=attempt.finished&&x.q.id!==q.id&&!isMiss(x.row))){
+   return [`№ ${q.n} · ${esc(q.skill)}`, 'Похожее задание получилось. Теперь реши исходное ещё раз без подсказок.',startBtn('errors','Исправить ошибку '+icon('arrow'),'lime',`data-id="${q.id}"`)];
+  }
+  return [`№ ${q.n} · ${esc(q.skill)}`,`По этому номеру потеряно ${weak.loss} из ${weak.max} первичных баллов. Попробуй другое задание, затем исправь ошибку.`,startBtn('similar','Решить похожее '+icon('arrow'),'lime',`data-id="${q.id}"`)];
+ }
+ if(st.runs.length)return ['Закрепи результат','10 заданий из разных тем. Сначала попадутся те, которые ты ещё не решал.',startBtn('quick','Начать тренировку '+icon('arrow'),'lime')];
+ return ['С чего начать?','Реши 8 заданий без таймера. Узнаешь, что уже получается и какие темы стоит повторить.',startBtn('diagnostic','Начать диагностику '+icon('arrow'),'lime')];
+}
+function home(st){
+ const [title,desc,action]=recommendation(st);
+ return `<section class="hero">${art()}<div><div class="eyebrow">${icon('aim')} План на сегодня <i></i> ${subjects[state.sub].name}</div>
+ <h2>${title}</h2><p>${desc}</p>${action}</div></section>${subjectCards()}
+ <div class="heading line"><h2>Быстрый старт</h2></div><div class="cards actions">
+ ${[['practice','По теме','Выбери навык или номер'],['exams','Пробный ЕГЭ','Два варианта с таймером'],['mistakes','Разбор ошибок',st.mistakes.length?'К повторению · '+st.mistakes.length:'Ответы и объяснения']].map(([p,t,h])=>goBtn(p,icon(p)+`<span><b>${t}</b><small>${h}</small></span>`+icon('arrow'),'action')).join('')}</div>`;
+}
+function draft(){
+ const r=state.active[state.sub];
+ return r?panel('Есть незавершённая работа',`${esc(r.title)} · ${r.rows.filter(isAnswered).length} из ${r.rows.length} заполнено${r.limit?' · таймер идёт':''}`,btn('resume','Продолжить','primary')):'';
+}
+function practice(st){
+ const bank=catalog[state.sub],topics=[...new Set(bank.map(q=>q.topic))];
+ return draft()+`<div class="cards actions">${[['diagnostic','8 заданий без подсказок'],['quick','10 заданий с проверкой'],['timed','5 заданий за 10 минут']].map(([k,h])=>startBtn(k,`<span><b>${modes[k]}</b><small>${h}</small></span>${icon('arrow')}`,'action')).join('')}</div>`+
+ (st.weak.length?panel('Что повторить',weakList(st),startBtn('weak','Смешанная тренировка')):'')+
+ panel('Выбери тему',`<div class="two">${topics.map(topic=>startBtn('topic',`<span>${esc(topic)}</span>${icon('arrow')}`,'pick',`data-topic="${esc(topic)}"`)).join('')}</div>`)+
+ panel('Задания по номеру',`<div class="two">${Array.from({length:subjects[state.sub].count},(_,i)=>{
+ const a=variants(state.sub,i+1);return startBtn('number',`<strong>№ ${i+1}</strong><span>${esc(a[0].skill)}</span><small>×${a.length}</small>`,'pick',`data-n="${i+1}"`);
+ }).join('')}</div>`);
+}
+function exams(st){
+ const s=subjects[state.sub];
+ return draft()+panel('Пробный экзамен',`<p>${s.count} заданий · ${minuteTime(s.minutes)} · максимум ${s.max} первичных баллов.</p>
+ <p>Первые ${s.auto} заданий проверяются автоматически. Остальные оцени по критериям после сдачи. Можно писать на бумаге. Таймер продолжает идти, даже когда приложение закрыто.</p>
+ <div class="two">${[1,2].map(n=>{
+ const r=st.runs.find(x=>x.kind==='exam'&&x.title.endsWith(' '+n));
+ return `<div class="box"><h3>Вариант ${n}</h3><p>${r?runBtn(r,'Посмотреть последнюю попытку'):'Ещё не пройден'}</p>${startBtn('exam','Начать пробник '+icon('arrow'),'primary',`data-variant="${n}"`)}</div>`;
+ }).join('')}</div>`)+panel('Как считаются баллы',`<p>Это авторские тренировочные варианты по структуре ЕГЭ 2027. Разбор и критерии адаптированы для самопроверки. Результат в первичных баллах ориентировочный.</p><p>Если есть результат школьного пробника по шкале до 100, ${goBtn('settings','внеси его в настройки')}, чтобы сравнить с целью.</p>`);
+}
+function weakList(st){
+ return st.weak.slice(0,4).map(g=>{
+ const q=st.mistakes.find(x=>x.q.n===g.key).q;
+ return `<div class="item"><div><b>№ ${q.n} · ${esc(q.skill)}</b><small>Потеряно ${g.loss} из ${g.max} первичных баллов за последние попытки (${g.n})</small></div>${startBtn('similar','Решить похожее','soft',`data-id="${q.id}"`)}</div>`;
+ }).join('');
+}
+function mistakes(st){
+ const list=st.mistakes;
+ return draft()+(list.length?panel('К повторению · '+list.length,`<p>Задание уйдёт из списка, когда решишь его на полный балл. История попыток останется в прогрессе.</p>`+list.map(({q,row,r})=>`<div class="item"><div><b>№ ${q.n} · ${esc(q.skill)}</b><small>${showDate(r.finished)} · ${row.points} из ${q.max} ${row.reason?' · '+esc(row.reason):''}</small>${row.note?`<p>${esc(row.note)}</p>`:''}</div><div class="buttons">${runBtn(r,'Разбор','link',`data-row="${r.rows.indexOf(row)}"`)}${startBtn('errors','Повторить','soft',`data-id="${q.id}"`)}</div></div>`).join(''),startBtn('errors','Решить до 10 заданий','primary')):
+ panel('Ошибок для повторения пока нет',empty('Здесь появятся задания с потерянными баллами, твои заметки и причины ошибок.')+goBtn('practice','К тренировкам','primary')));
+}
+function progress(st){
+ const sub=state.sub,mocks=getMocks(sub),m=mocks[0],goal=state.goals[sub];
+ const history=st.runs.map(r=>{
+ const s=score(r);return `<div class="item"><div><b>${esc(r.title)}</b><small>${showDate(r.finished)} · ${s.earned} из ${s.graded} первичных${s.pending?' · ждут оценки '+s.pending:''}</small></div>${runBtn(r,'Разбор '+icon('arrow'))}</div>`;
+ }).join('');
+ return panel('Цель и школьные пробники',`<h3>${goal?goal+' / 100':'Цель не задана'}${m&&goal?(m.score>=goal?' · цель достигнута':' · до цели ещё '+(goal-m.score)):''}</h3>
+ ${m?`<div class="strip">${mocks.map(x=>`<div><b>${x.score}</b>${showDate(x.date+'T12:00')}</div>`).join('')}</div>`:empty('Добавь результат по 100-балльной шкале. Процент за тренировку считается отдельно.')}`,goBtn('settings','Изменить'))+
+ (st.weak.length?panel('На чём теряются баллы',weakList(st)):'')+
+ panel('История занятий',history||empty('Пройди первую тренировку, чтобы увидеть результат.'),goBtn('practice','К тренировкам'))+
+ (st.topics.length?panel('Успехи по темам',empty('До 12 последних проверенных ответов по каждой теме. Полоса показывает долю полученных первичных баллов.')+
+ st.topics.map(g=>`<div class="item"><div class="grow"><b>${esc(g.key)}</b><small>${g.earned} из ${g.max} · среднее время ${duration(g.seconds/g.n)}</small><progress max="${g.max}" value="${g.earned}"></progress></div>${startBtn('topic','Повторить','link',`data-topic="${esc(g.key)}"`)}</div>`).join('')):'');
+}
+function settings(){
+ return panel('Цели на ЕГЭ',`<form id="goals"><p>Укажи цель для каждого предмета от 1 до 100 или оставь поле пустым.</p>
+ <div class="cards">${names.map(k=>`<label>${subjects[k].name}<input name="${k}" type="number" min="1" max="100" placeholder="Не задана" value="${state.goals[k]||''}"></label>`).join('')}</div>
+ <button class="primary">Сохранить цели</button> <span role="status">${flash}</span></form>`)+
+ panel('Школьные пробники',`<form id="mock"><div class="cards"><label>Предмет<select name="sub">${names.map(k=>`<option value="${k}" ${state.sub===k?'selected':''}>${subjects[k].name}</option>`).join('')}</select></label>
+ <label>Дата<input type="date" name="date" required max="${today()}" value="${today()}"></label><label>Балл из 100<input type="number" name="score" min="0" max="100" required></label></div>
+ <button class="primary">Добавить результат</button></form>
+ ${state.mocks.map((x,i)=>`<div class="item">${subjects[x.sub].name} · ${showDate(x.date+'T12:00')} · ${x.score} / 100 ${btn('delete','Удалить','link',`data-i="${i}"`)}</div>`).join('')}`)+
+ panel('Сохранение и перенос',`<div class="status"></div><p>Ответы хранятся только в этом браузере на устройстве. Перед очисткой данных, обновлением автономного файла или переходом на другое устройство скачай копию.</p>
+ <div class="buttons">${btn('export','Скачать копию','primary')}${btn('import','Загрузить копию')}${damaged!==null?btn('original','Скачать повреждённый оригинал'):''}<input hidden type="file" id="backup" accept=".json,application/json"></div>`)+
+ panel('Что нового',`<b>Вектор · 1.0</b><p>Три предмета, шесть авторских вариантов и ${questions.size} заданий. Добавлены самопроверка, журнал ошибок, рекомендации и автономная работа.</p>`);
+}

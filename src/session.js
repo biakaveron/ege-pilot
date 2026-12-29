@@ -1,0 +1,234 @@
+let tickAt=0;
+const clockLeft=r=>Math.max(0,Math.ceil((r.started+r.limit*1000-Date.now())/1000));
+function accrue(){
+ const end=Date.now();
+ if(page==='test'&&tickAt&&current===state.active[state.sub]){
+  const r=current,until=r.limit?Math.min(end,r.started+r.limit*1000):end;
+  r.rows[r.index].seconds+=Math.max(0,until-tickAt)/1000;
+ }
+ tickAt=document.hidden?0:end;
+}
+function expire(){
+ const expired=Object.values(state.active).filter(r=>r.limit&&!clockLeft(r));
+ if(!expired.length)return false;
+ accrue();
+ for(const r of expired){r.expired=true;finish(r);}
+ if(page==='test'&&expired.includes(current)){
+  page='review';filter='all';render();return true;
+ }
+ if(page!=='test'&&page!=='review'&&page!=='settings')render();
+ return false;
+}
+function launch(kind,config){
+ const sub=state.sub,r=makeSession(sub,kind,config);
+ if(!r)return;
+ if(state.active[sub]&&!confirm('Уже есть незаконченная работа по этому предмету. Удалить её ответы и начать новую?'))return;
+ expire();
+ r.started=Date.now();state.active[sub]=r;save();openTest();
+}
+function openTest(){
+ current=state.active[state.sub];page='test';tickAt=Date.now();render();
+}
+function taskText(q,showAll=false){
+ const options=q.options&&(showAll||q.type!=='set')?`<ol>${q.options.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`:'';
+ return (q.passage?`<details open class="passage"><summary>Текст к заданию</summary><article>${esc(q.passage)}</article></details>`:'')+
+ `<article class="prompt">${esc(q.prompt)}</article>${options}`;
+}
+const countWords=s=>(s.match(/[\p{L}]+(?:[-‐‑][\p{L}]+)*/gu)||[]).length;
+function answerUI(q,row){
+ if(q.type==='manual')return `<label>Свой ответ<textarea id="answer" rows="7" placeholder="Запиши решение или выполни задание на бумаге">${esc(row.value)}</textarea></label>
+ ${q.sub==='russian'?`<small id="words">Примерно слов — ${countWords(row.value)}. Проверь объём самостоятельно.</small>`:''}
+ <label class="paper"><input type="checkbox" id="paper" ${row.paper?'checked':''}> Решил на бумаге</label><small>После сдачи сравни решение с образцом и оцени его по критериям.</small>`;
+ if(q.type==='set'&&q.options)return `<div class="answers">${q.options.map((t,i)=>{
+ const active=row.value.includes(String(i+1));
+ return `<label><input type="checkbox" name="choice" value="${i+1}" ${active?'checked':''}><strong>${i+1}</strong>${esc(t)}</label>`;
+ }).join('')}</div>`;
+ const help=q.type==='number'?'Число, можно с запятой или точкой':q.type==='text'?'Ответ словом или фразой':q.type==='sequence'?'Цифры в нужном порядке':/\s/.test(q.answer)?'Номера через пробел':'Цифры без пробелов';
+ return `<label>Твой ответ<input type="text" id="answer" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${help}" value="${esc(row.value)}"></label>`;
+}
+function feedback(q,row){
+ return `<div class="feedback ${isMiss(row)?'miss':''}"><b>${isMiss(row)?row.points?'Частично верно':'Пока неверно':'Верно'} · ${row.points} из ${q.max}</b>
+ <p>Твой ответ — ${esc(row.value)||'пропуск'}. Правильный ответ — <b>${esc(q.answer)}</b></p><article>${esc(q.explain)}</article></div>`;
+}
+function test(){
+ const r=current,i=r.index,row=r.rows[i],q=questions.get(row.id);
+ const instant=!['exam','diagnostic','timed'].includes(r.kind)&&q.type!=='manual';
+ return `<div class="line"><div>${goBtn('home','← К обзору')}<h2 class="testTitle">${subjects[r.sub].name} · ${esc(r.title)}</h2></div>
+ ${r.limit?`<b id="timer">${duration(clockLeft(r))}</b>`:'<small>Без таймера</small>'}</div>
+ <div class="steps">${r.rows.map((v,j)=>btn('jump',j+1,(i===j?'here ': '')+(isAnswered(v)?'filled':''),`data-i="${j}" aria-label="Задание ${j+1}"`)).join('')}</div>
+ <section class="panel"><div class="line"><h2>Задание № ${q.n}</h2><small>${i+1} из ${r.rows.length} · до ${q.max} б.</small></div>
+ ${taskText(q,row.locked)}${row.locked?feedback(q,row):answerUI(q,row)}
+ <div class="buttons controls">${i?btn('jump','Назад','soft',`data-i="${i-1}"`):''}
+ ${instant&&!row.locked?btn('check','Проверить','primary',isAnswered(row)?'':'disabled'):''}
+ ${i<r.rows.length-1?btn('jump','Далее '+icon('arrow'),instant&&!row.locked?'soft':'primary',`data-i="${i+1}"`):btn('finish','Сдать работу','primary')}</div></section>
+ <div class="line"><small>${r.limit?'Таймер идёт и после выхода.':'Можно выйти и продолжить позже.'}</small>${i<r.rows.length-1?btn('finish','Завершить досрочно','link'):''}</div>`;
+}
+function marksUI(q,row,i){
+ const ru=q.sub==='russian';
+ return `<div class="criteria"><h3>Самопроверка</h3>
+ ${ru?`<p>Примерно слов в поле ответа — ${countWords(row.value)}. Подсчитай собственные слова по правилам экзамена, включая написанное на бумаге. Если К1 равен нулю, К2 и К3 тоже дают ноль.</p>
+ <label class="paper"><input type="checkbox" data-invalid="${i}" ${row.invalid?'checked':''}>Менее 150 слов, нет опоры на исходный текст или работа полностью переписана. За всё сочинение 0 баллов.</label>`:''}
+ ${q.criteria.map(([title,max],j)=>{
+ const disabled=row.invalid||excludedCriterion(q,row.marks,j);
+ return `<label class="criterion"><span>${esc(title)}</span><select data-mark="${j}" data-i="${i}" ${disabled?'disabled':''}>
+ <option value="">—</option>${Array.from({length:max+1},(_,v)=>`<option value="${v}" ${(disabled?0:row.marks?.[j])===v?'selected':''}>${v} / ${max}</option>`).join('')}</select></label>`;
+ }).join('')}
+ <strong>${row.points==null?'Выбери баллы по каждому критерию':'Самооценка · '+row.points+' из '+q.max}</strong>
+ ${reviewService.enabled&&row.value.trim()?`<div>${btn('external','Отправить ответ на внешнюю проверку','soft',`data-i="${i}"`)}<article role="status"></article></div>`:''}</div>`;
+}
+function reviewItem(r,row,i,open){
+ const q=questions.get(row.id),miss=isMiss(row),pending=row.points==null,manual=q.type==='manual';
+ return `<details class="result" data-index="${i}" ${open?'open':''}><summary><span>№ ${q.n} · ${esc(q.skill)}</span><span class="tag ${pending?'wait':miss?'bad':''}">${pending?'Оценить':row.points+' / '+q.max}</span></summary>
+ <div class="resultBody">${taskText(q,true)}
+ <div class="feedback ${miss?'miss':''}"><b>Твой ответ · ${duration(row.seconds)}</b><article>${esc(row.value)}${row.paper?' (на бумаге)':isAnswered(row)?'':'Пропуск'}</article>
+ <b>${manual?'Разбор решения':'Правильный ответ — '+esc(q.answer)}</b><article>${esc(q.explain)}</article></div>
+ ${manual&&isAnswered(row)?marksUI(q,row,i):''}
+ ${miss?`<div class="two"><label>Причина ошибки<select data-reason="${i}"><option value="">Выбери причину</option>${reasons.map(t=>`<option ${row.reason===t?'selected':''}>${t}</option>`).join('')}</select></label>
+ <label>Что запомнить<input data-note="${i}" value="${esc(row.note)}" placeholder="Короткая заметка"></label></div>`:''}
+ ${startBtn('similar','Похожее задание '+icon('arrow'),'soft',`data-id="${q.id}"`)}</div></details>`;
+}
+function review(target){
+ const r=current,s=score(r);
+ const losses=new Map();
+ for(const row of r.rows.filter(isMiss)){
+  const q=questions.get(row.id);
+  if(!losses.has(q.n))losses.set(q.n,{q,loss:0});
+  losses.get(q.n).loss+=q.max-row.points;
+ }
+ const focus=[...losses.values()].sort((a,b)=>b.loss-a.loss)[0];
+ const advice=s.pending?btn('filter','Перейти к самопроверке','soft','data-filter="pending"'):
+  focus?`<div class="item"><div><b>Стоит повторить · № ${focus.q.n}</b><small>${esc(focus.q.skill)}. Потеря баллов в этой работе — ${focus.loss}.</small></div>
+  ${startBtn('similar','Решить похожее','soft',`data-id="${focus.q.id}"`)}</div>`:'';
+ return `<div class="line">${goBtn('progress','← Все результаты')}${goBtn('home','К обзору')}</div>
+ <h1>${esc(r.title)}</h1><p>${subjects[r.sub].name} · ${showDate(r.finished)}${r.expired?' · время истекло':''}</p>
+ <section class="panel"><div class="line"><div><h2>${s.graded?s.earned+' из '+s.graded+' первичных баллов':'Оцени решение по критериям'}</h2>${s.pending?`<p>Пока учтены только проверенные задания. Максимум за всю работу — ${s.max}. Ждут оценки — ${s.pending}.</p>`:''}</div>
+ <strong class="big">${s.pct==null?'—':s.pct+'%'}</strong></div>
+ <progress value="${s.earned}" max="${s.graded||1}"></progress>
+ <p>Полностью верно — ${s.correct}. С потерей баллов — ${s.missed}. Самопроверка — ${s.self}.</p>
+ <small>Процент от проверенной части работы. Для сравнения с целью используй результат школьного пробника по шкале до 100.</small>
+ ${advice?`<div class="nextStep">${advice}</div>`:''}</section>
+ <div class="line heading"><h2>Разбор</h2>${goBtn('mistakes','Журнал ошибок')}</div>
+ <div class="tabs">${[['all','Все'],['missed','Ошибки · '+s.missed],['pending','Оценить · '+s.pending]].map(([k,t])=>btn('filter',t,k===filter?'on':'',`data-filter="${k}"`)).join('')}</div>
+ ${r.rows.map((row,i)=>filter==='all'||filter==='missed'&&isMiss(row)||filter==='pending'&&row.points==null?reviewItem(r,row,i,target?.includes(i)): '').join('')||empty('В этом списке больше нет заданий.')}`;
+}
+function render(keep=false,target){
+ const sub=state.sub,st=statistics(sub),view={home,practice,exams,mistakes,progress,settings};
+ const body=page==='test'?test():page==='review'?review(target):
+ `<div class="line title"><h1>${page==='home'?'Мой план':nav[page]}</h1><span>${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</span></div>
+ ${['home','settings'].includes(page)?'':tabs()}${view[page](st)}`;
+ $('#app').innerHTML=`${menu()}<main>${body}</main>`;status();
+ const w=$('#warning');w.hidden=!warning;w.textContent=warning;
+ if(!keep)window.scrollTo(0,0);
+}
+function saveAnswer(el){
+ if(page!=='test'||expire())return;
+ const row=current.rows[current.index];
+ if(row.locked)return;
+ if(el.id==='answer')row.value=el.value;
+ else if(el.id==='paper')row.paper=el.checked;
+ else if(el.name==='choice')row.value=[...document.querySelectorAll('[name=choice]:checked')].map(e=>e.value).join('');
+ else return;
+ if($('#words'))$('#words').textContent='Примерно слов — '+countWords(row.value)+'. Проверь объём самостоятельно.';
+ $('.here').classList.toggle('filled',isAnswered(row));
+ const c=$('[data-act=check]');if(c)c.disabled=!isAnswered(row);
+ accrue();save();
+}
+document.addEventListener('input',e=>{
+ const el=e.target;
+ if(page==='test')saveAnswer(el);
+ if(page==='review'&&el.dataset.note!=null){current.rows[+el.dataset.note].note=el.value;save();}
+});
+document.addEventListener('change',async e=>{
+ const el=e.target,d=el.dataset;
+ if(el.id==='backup'&&el.files[0]){
+  try{
+   const next=validateSave(JSON.parse(await el.files[0].text()));
+   if(confirm('Заменить текущие результаты и черновики данными из этой копии?')){
+    const data=JSON.stringify(next);
+    localStorage.setItem(key,data);lastStored=data;blocked=false;state=next;current=null;page='settings';flash='Копия загружена';save();expire();render();
+   }
+  }catch{alert('Не удалось загрузить копию. Проверь файл и свободное место в браузере.');}
+  el.value='';return;
+ }
+ if(page!=='review')return;
+ if(d.reason!=null){current.rows[+d.reason].reason=el.value;save();}
+ if(d.mark==null&&d.invalid==null)return;
+ const i=+(d.i??d.invalid),row=current.rows[i],q=questions.get(row.id);
+ row.marks??=q.criteria.map(()=>null);
+ if(d.invalid!=null)row.invalid=el.checked;
+ else row.marks[+d.mark]=el.value===''?null:+el.value;
+ row.marks.forEach((v,j)=>{if(excludedCriterion(q,row.marks,j))row.marks[j]=0;});
+ row.points=evaluateManual(q,row.marks,row.invalid);save();
+ const opened=[...document.querySelectorAll('.result[open]')].map(x=>+x.dataset.index);
+ if(filter==='pending'&&row.points!=null)filter='all';
+ const top=el.getBoundingClientRect().top;render(true,opened);
+ const next=$(d.mark!=null?`[data-mark="${d.mark}"][data-i="${i}"]`:`[data-invalid="${i}"]`);
+ if(next){window.scrollBy(0,next.getBoundingClientRect().top-top);next.focus({preventScroll:true});}
+});
+document.addEventListener('submit',e=>{
+ e.preventDefault();const form=e.target,f=new FormData(form);
+ if(form.id==='goals'){
+  state.goals={};for(const k of names)if(f.get(k))state.goals[k]=+f.get(k);flash='Цели сохранены';
+ }else{state.mocks.unshift({sub:f.get('sub'),date:f.get('date'),score:+f.get('score')});flash='Результат добавлен';}
+ save();if(warning)flash='Изменения только в этой вкладке';render(true);
+});
+document.addEventListener('click',async e=>{
+ const b=e.target.closest('button[data-act]');if(!b||expire())return;
+ const d=b.dataset,a=d.act;
+ flash='';
+ if(page==='test'){accrue();save();}
+ if(a==='go'){page=d.page;current=null;render();}
+ if(a==='sub'){state.sub=d.sub;save();render(true);}
+ if(a==='start')launch(d.mode,{n:+d.n,topic:d.topic,variant:+d.variant,id:d.id});
+ if(a==='resume'&&state.active[state.sub])openTest();
+ if(a==='jump'){current.index=+d.i;save();render();}
+ if(a==='check'){
+  const row=current.rows[current.index];row.points=gradeShort(questions.get(row.id),row.value);
+  row.locked=true;save();render(true);
+ }
+ if(a==='finish'){
+  const blank=current.rows.filter(row=>!isAnswered(row)).length;
+  if(blank&&!confirm(`Осталось без ответа — ${blank}. За пропуски будет 0 баллов. Сдать работу?`))return;
+  if(expire())return;
+  accrue();finish(current);page='review';filter='all';render();
+ }
+ if(a==='review'){
+  current=state.runs.find(x=>x.id===d.id);page='review';filter=d.filter||'all';
+  render(false,[+d.row]);if(d.row!=null)$(`[data-index="${d.row}"]`)?.scrollIntoView();
+ }
+ if(a==='filter'){
+  filter=d.filter;
+  const i=filter==='pending'?current.rows.findIndex(row=>row.points==null):-1;
+  render(true,[i]);if(i>=0)$(`[data-index="${i}"]`)?.scrollIntoView();
+ }
+ if(a==='delete'&&confirm('Удалить результат школьного пробника?')){state.mocks.splice(+d.i,1);save();render(true);}
+ if(a==='import')$('#backup').click();
+ if(a==='export'||a==='original'){
+  const data=a==='original'?damaged:JSON.stringify(state);
+  const link=document.createElement('a');link.download=(a==='original'?'vector-damaged-':'vector-')+today()+'.json';
+  link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+ }
+ if(a==='external'){
+  const row=current.rows[+d.i];b.disabled=true;
+  try{b.nextElementSibling.textContent=await reviewService.request(questions.get(row.id),row);}
+  catch{b.nextElementSibling.textContent='Не удалось получить отзыв.';}finally{b.disabled=false;}
+ }
+});
+function updateTimer(){
+ if(expire())return;
+ if(page==='test'&&current.limit)$('#timer').textContent=duration(clockLeft(current));
+}
+document.addEventListener('visibilitychange',()=>{accrue();if(page==='test')save();updateTimer();});
+window.addEventListener('pagehide',()=>{if(page==='test'){accrue();save();}});
+window.addEventListener('pageshow',updateTimer);
+window.addEventListener('storage',e=>{
+ if((e.key===key||e.key===null)&&e.newValue!==lastStored)save();
+});
+loadBank();restore();expire();render();setInterval(updateTimer,1000);
+if(location.protocol!=='file:'){
+ if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ready=true;status();}).catch(()=>{offlineText='Офлайн-копия недоступна';status();});
+ }else{offlineText='Для офлайн-режима нужен HTTPS';status();}
+ window.addEventListener('online',status);window.addEventListener('offline',status);
+}

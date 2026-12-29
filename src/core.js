@@ -1,0 +1,240 @@
+'use strict';
+window.BANK={};
+const subjects={
+ math:{name:'Математика',label:'Профильный уровень',count:19,auto:12,max:32,minutes:235,icon:'math'},
+ russian:{name:'Русский язык',label:'Язык и сочинение',count:27,auto:26,max:50,minutes:210,icon:'russian'},
+ social:{name:'Обществознание',label:'Теория и практика',count:25,auto:16,max:58,minutes:210,icon:'social'}
+};
+const modes={
+ diagnostic:'Диагностика',quick:'Короткий тест',topic:'По теме',number:'По номеру',timed:'На время',
+ weak:'Слабые места',errors:'Работа над ошибками',exam:'Пробник',similar:'Похожее задание'
+};
+const reasons=['Не знаю тему','Не вспомнил правило','Ошибка в вычислениях','Не понял условие','Невнимательность','Не хватило времени','Ошибка в оформлении','Другое'];
+const questions=new Map(),catalog={};
+function loadBank(){
+ for(const [sub,s] of Object.entries(subjects)){
+  catalog[sub]=window.BANK[sub].map(item=>{
+   const id=sub+'.'+item.n+'.'+item.variant;
+   if(questions.has(id))throw Error('Повтор задания '+id);
+   const q={...item,id,sub};
+   questions.set(id,q);return q;
+  });
+ }
+}
+const cleanText=s=>String(s??'').normalize('NFC').trim().toLowerCase().replace(/ё/g,'е').replace(/[\s\u00ad]+/g,'');
+const asNumber=s=>String(s).trim().replace(/−/g,'-').replace(',','.');
+const isNumber=s=>/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(asNumber(s));
+function parts(value,answer){
+ const text=String(value).trim();
+ if(/\s/.test(String(answer).trim()))return text.split(/[\s,;]+/);
+ return text.replace(/[\s,;]+/g,'').split('');
+}
+function gradeShort(q,raw){
+ const v=String(raw??'').trim();
+ if(q.type==='manual')return null;
+ if(!v)return 0;
+ const allowed=[q.answer,...(q.aliases||[])].map(String);
+ if(q.type==='number'){
+  if(!isNumber(v))return 0;
+  const canonical=x=>asNumber(x).replace(/^\+/,'').replace(/^(-?)0+(?=\d)/,'$1').replace(/^(-?)\./,'$10.').replace(/(\.\d*?)0+$/,'$1').replace(/\.$/,'').replace(/^-0$/,'0');
+  return allowed.some(a=>canonical(a)===canonical(v))?q.max:0;
+ }
+ if(q.type==='text')return allowed.some(a=>cleanText(a)===cleanText(v))?q.max:0;
+ return Math.max(...allowed.map(key=>{
+  const got=parts(v,key),correct=parts(key,key);
+  if(got.some(x=>!/^\d+$/.test(x)))return 0;
+  if(q.type==='sequence'){
+   if(got.length!==correct.length)return 0;
+   const mistakes=correct.filter((c,i)=>c!==got[i]).length;
+   if(!mistakes)return q.max;
+   return q.max===2&&mistakes<=(q.sub==='russian'?2:1)?1:0;
+  }
+  if(q.type!=='set')return 0;
+  // Один неверный выбор, один пропуск или один лишний вариант в обществознании.
+  const rest=correct.slice();let extra=0;
+  for(const digit of got){
+   const i=rest.indexOf(digit);
+   if(i<0)extra++;else rest.splice(i,1);
+  }
+  const missed=Math.max(extra,rest.length);
+  return missed===0?q.max:q.sub==='social'&&q.max===2&&missed===1?1:0;
+ }));
+}
+function excludedCriterion(q,marks,i){
+ if(q.sub==='russian')return marks?.[0]===0&&(i===1||i===2);
+ return q.sub==='social'&&q.n===24&&i===1&&marks?.[0]!=null&&marks[0]<3;
+}
+function evaluateManual(q,marks,invalid=false){
+ if(invalid)return 0;
+ if(!Array.isArray(marks)||marks.length!==q.criteria.length||
+    q.criteria.some(([,max],i)=>!Number.isInteger(marks[i])||marks[i]<0||marks[i]>max))return null;
+ return marks.reduce((sum,n,i)=>sum+(excludedCriterion(q,marks,i)?0:n),0);
+}
+// Расширение для внешней проверки. Подключается кодом только на странице разбора.
+// Адаптер может дать совет. Итоговый балл всегда подтверждает пользователь.
+const reviewService=(()=>{
+ let adapter=null;
+ return Object.freeze({
+  register(fn){if(typeof fn!=='function')throw TypeError('Нужна функция');adapter=fn;},
+  get enabled(){return !!adapter;},
+  async request(q,row){
+   if(!adapter||q.type!=='manual'||!row.value.trim())throw Error('Проверка недоступна');
+   const result=await adapter({subject:q.sub,number:q.n,task:q.prompt,passage:q.passage||'',response:row.value,criteria:q.criteria.map(c=>[...c])});
+   if(typeof result?.feedback!=='string')throw Error('Неверный формат');
+   return result.feedback;
+  }
+ });
+})();
+window.EgeReview=reviewService;
+const key='vector-ege-2027-v1';
+const emptyState=()=>({version:1,goals:{},mocks:[],active:{},runs:[],sub:'math',seen:0});
+const knownSub=s=>typeof s==='string'&&Object.hasOwn(subjects,s);
+const validScore=n=>Number.isInteger(n)&&n>=0&&n<=100;
+function validateSave(s){
+ const check=v=>{if(!v)throw Error('Файл повреждён или от другой версии приложения.');};
+ const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
+ check(s?.version===1&&knownSub(s.sub)&&obj(s.active)&&obj(s.goals)&&Array.isArray(s.runs)&&Array.isArray(s.mocks));
+ for(const [id,n] of Object.entries(s.goals))check(knownSub(id)&&validScore(n)&&n>0);
+ for(const m of s.mocks)check(knownSub(m.sub)&&validScore(m.score)&&typeof m.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(m.date)&&Number.isFinite(Date.parse(m.date))&&new Date(m.date).toISOString().slice(0,10)===m.date);
+ const ids=new Set();
+ function validateRun(r,finished){
+  check(obj(r)&&typeof r.id==='string'&&/^[a-z0-9-]{1,60}$/.test(r.id)&&!ids.has(r.id));
+  ids.add(r.id);
+  check(knownSub(r.sub)&&Object.hasOwn(modes,r.kind)&&typeof r.title==='string'&&Number.isFinite(r.started)&&r.started>0&&Number.isFinite(r.limit)&&r.limit>=0);
+  check(finished?Number.isFinite(r.finished):!r.finished);
+  check(Array.isArray(r.rows)&&r.rows.length>0&&r.rows.length<100&&Number.isInteger(r.index)&&r.index>=0&&r.index<r.rows.length);
+  check(new Set(r.rows.map(x=>x.id)).size===r.rows.length);
+  for(const row of r.rows){
+   const q=questions.get(row.id);
+   check(q&&q.sub===r.sub&&typeof row.value==='string'&&Number.isFinite(row.seconds)&&row.seconds>=0);
+   check(row.reason==null||row.reason===''||reasons.includes(row.reason));check(row.note==null||typeof row.note==='string');
+   for(const flag of ['paper','invalid','locked'])check(row[flag]==null||typeof row[flag]==='boolean');
+   check(!row.paper||q.type==='manual');check(!row.locked||q.type!=='manual');
+   check(!row.invalid||q.type==='manual'&&q.sub==='russian');
+   check(row.points==null||Number.isInteger(row.points)&&row.points>=0&&row.points<=q.max);
+   if(row.marks!=null)check(Array.isArray(row.marks)&&q.type==='manual'&&row.marks.length===q.criteria.length&&row.marks.every((v,i)=>v===null||Number.isInteger(v)&&v>=0&&v<=q.criteria[i][1]));
+   if(q.type!=='manual'&&(finished||row.locked))check(row.points===gradeShort(q,row.value));
+   if(q.type==='manual'&&finished)check(row.points===(isAnswered(row)?evaluateManual(q,row.marks,row.invalid):0));
+  }
+ }
+ for(const [sub,r] of Object.entries(s.active)){check(knownSub(sub)&&r.sub===sub);validateRun(r,false);}
+ for(const r of s.runs)validateRun(r,true);
+ return s;
+}
+let state=emptyState(),blocked=false,warning='',lastStored=null,damaged=null;
+function restore(){
+ try{
+  lastStored=localStorage.getItem(key);
+  if(lastStored!==null)state=validateSave(JSON.parse(lastStored));
+ }catch{
+  damaged=lastStored;blocked=true;
+  warning='Не удалось прочитать данные. Автосохранение отключено. Скачай текущие результаты в настройках до выхода.';
+ }
+}
+function save(){
+ if(!blocked){
+  try{
+   if(localStorage.getItem(key)!==lastStored){
+    blocked=true;
+    warning='Данные изменились в другой вкладке. Автосохранение приостановлено. Скачай копию текущей работы и обнови страницу.';
+   }else{
+    const data=JSON.stringify(state);
+    if(data!==lastStored)localStorage.setItem(key,data);
+    lastStored=data;warning='';
+   }
+  }
+  catch{warning='Браузер не смог сохранить изменения. Скачай резервную копию до выхода.';}
+ }
+ const el=document.getElementById('warning');
+ if(el){el.hidden=!warning;el.textContent=warning;}
+}
+function shuffled(a){
+ const arr=a.slice();
+ for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+ return arr;
+}
+const isAnswered=row=>!!(row.value.trim()||row.paper);
+const isMiss=row=>row.points!=null&&row.points<questions.get(row.id).max;
+const total=(a,fn)=>a.reduce((s,row)=>s+fn(row),0);
+function score(r){
+ const ready=r.rows.filter(row=>row.points!=null),pending=r.rows.length-ready.length;
+ const max=total(r.rows,row=>questions.get(row.id).max),earned=total(ready,row=>row.points);
+ const graded=total(ready,row=>questions.get(row.id).max);
+ const self=ready.filter(row=>questions.get(row.id).type==='manual'&&isAnswered(row));
+ return {earned,max,graded,pending,self:self.length,correct:ready.filter(row=>!isMiss(row)).length,
+  pct:graded?Math.round(100*earned/graded):null,missed:ready.filter(isMiss).length};
+}
+function statistics(sub){
+ const records=new Map(),byNumber=new Map(),skills=new Map(),latest=new Map(),runs=state.runs.filter(r=>r.sub===sub);
+ for(const r of runs)for(const row of r.rows){
+  const q=questions.get(row.id);
+  if(row.points==null)continue;
+  const entry={r,row,q};
+  if(!latest.has(row.id))latest.set(row.id,entry);
+  for(const [map,k] of [[records,q.topic],[byNumber,q.n],[skills,q.skill]]){
+   if(!map.has(k))map.set(k,{key:k,n:0,earned:0,max:0,seconds:0,loss:0,items:[]});
+   const group=map.get(k);
+   if(group.n>=12)continue;
+   group.items.push(entry);group.n++;group.earned+=row.points;group.max+=q.max;
+   group.loss+=q.max-row.points;group.seconds+=row.seconds;
+  }
+ }
+ const weak=[...byNumber.values()].filter(g=>g.loss).sort((a,b)=>b.loss-a.loss||b.loss/b.max-a.loss/a.max);
+ const mistakes=[...latest.values()].filter(x=>isMiss(x.row));
+ const active=weak.filter(g=>mistakes.some(x=>x.q.n===g.key));
+ return {runs,topics:[...records.values()],numbers:[...byNumber.values()],skills:[...skills.values()],latest,weak:active,mistakes};
+}
+const variants=(sub,n)=>catalog[sub].filter(q=>q.n===n);
+function plan(sub,kind,config={}){
+ const bank=catalog[sub],stats=statistics(sub);
+ // Новые задания идут раньше повторных. Для повторных сначала берём давно решённые.
+ const unseen=pool=>shuffled(pool).sort((a,b)=>(stats.latest.get(a.id)?.r.finished||0)-(stats.latest.get(b.id)?.r.finished||0));
+ const pool=bank.filter(q=>q.type!=='manual');
+ const spread=(list,count)=>{
+  const unique=new Map();
+  for(const q of list)if(!unique.has(q.n))unique.set(q.n,q);
+  return [...unique.values(),...list.filter(q=>unique.get(q.n)!==q)].slice(0,count);
+ };
+ if(kind==='exam')return bank.filter(q=>q.variant===config.variant).sort((a,b)=>a.n-b.n);
+ if(kind==='number')return unseen(variants(sub,config.n)).slice(0,8);
+ if(kind==='topic')return spread(unseen(bank.filter(q=>q.topic===config.topic)),10);
+ if(kind==='errors')return stats.mistakes.filter(x=>!config.id||x.q.id===config.id).slice(0,10).map(x=>x.q);
+ if(kind==='similar'){
+  const q=questions.get(config.id);
+  return unseen(variants(sub,q.n).filter(o=>o.id!==q.id)).slice(0,1);
+ }
+ if(kind==='weak'){
+  const list=stats.weak.filter(g=>!config.n||g.key===config.n).slice(0,4);
+  return list.flatMap(g=>{
+   const candidates=unseen(variants(sub,g.key));
+   const other=candidates.find(q=>!stats.mistakes.some(x=>x.q===q));
+   return other?[other]:candidates.slice(0,1);
+  });
+ }
+ if(kind==='diagnostic'){
+  const count=8;
+  return Array.from({length:count},(_,i)=>{
+   const start=Math.floor(i*subjects[sub].auto/count)+1,end=Math.floor((i+1)*subjects[sub].auto/count);
+   return unseen(pool.filter(q=>q.n>=start&&q.n<=end))[0];
+  });
+ }
+ return spread(unseen(pool),kind==='timed'?5:10);
+}
+function makeSession(sub,kind,config){
+ const list=plan(sub,kind,config);
+ if(!list.length)return null;
+ const title=modes[kind]+(kind==='exam'?' · вариант '+config.variant:config.topic?' · '+config.topic:config.n?' · № '+config.n:'');
+ return {id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),sub,kind,title,started:Date.now(),
+  limit:(kind==='exam'?subjects[sub].minutes:kind==='timed'?10:0)*60,index:0,
+  rows:list.map(q=>({id:q.id,value:'',seconds:0}))};
+}
+function finish(r){
+ if(state.active[r.sub]!==r)return;
+ for(const row of r.rows){
+  const q=questions.get(row.id);
+  if(q.type!=='manual')row.points=gradeShort(q,row.value);
+  else row.points=isAnswered(row)?null:0;
+ }
+ r.finished=Date.now();
+ state.runs.unshift(r);delete state.active[r.sub];save();
+}
