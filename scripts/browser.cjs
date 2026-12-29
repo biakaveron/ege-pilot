@@ -127,6 +127,7 @@ async function main() {
     await page.locator('#goals button').click();
     assert.match(await page.locator('#goals [role="status"]').innerText(), /Цели сохранены/);
     await go(page, 'practice');
+    await page.locator('[data-act="sub"][data-sub="math"]').click();
     await page.locator('[data-mode=timed]').click();
     await page.locator('#answer').fill('неверно');
     await context.setOffline(true);
@@ -211,6 +212,7 @@ async function main() {
     }
     assert.equal(await page.evaluate(()=>localStorage.getItem(key)),'broken');
     await checkUpdate(browser,base,work);
+    await require('./study-browser.cjs')(browser,base,work);
     assert.deepEqual(failures, [], `Ошибки браузера: ${failures.join('; ')}`);
     console.log(`Playwright сценарии завершены; порт ${port}; предзапусковая выборка ${snapshot.trim().split(/\r?\n/).length} строк.`);
   } finally {

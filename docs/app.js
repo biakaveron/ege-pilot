@@ -1,5 +1,6 @@
 'use strict';
 window.BANK={};
+const studyOrder=['social','russian','math'];
 const subjects={
  math:{name:'Математика',label:'Профильный уровень',count:19,auto:12,max:32,minutes:235,icon:'math'},
  russian:{name:'Русский язык',label:'Язык и сочинение',count:27,auto:26,max:50,minutes:210,icon:'russian'},
@@ -90,7 +91,7 @@ const reviewService=(()=>{
 })();
 window.EgeReview=reviewService;
 const key='vector-ege-2027-v1';
-const emptyState=()=>({version:1,goals:{},mocks:[],active:{},runs:[],sub:'math',seen:0,packs:[],schedule:defaultSchedule()});
+const emptyState=()=>({version:1,goals:{},mocks:[],active:{},runs:[],sub:'social',seen:0,packs:[],schedule:defaultSchedule(),labs:{},labLog:[]});
 const knownSub=s=>typeof s==='string'&&Object.hasOwn(subjects,s);
 const validScore=n=>Number.isInteger(n)&&n>=0&&n<=100;
 function validateSave(s){
@@ -99,6 +100,10 @@ function validateSave(s){
  check(s?.version===1&&knownSub(s.sub)&&obj(s.active)&&obj(s.goals)&&Array.isArray(s.runs)&&Array.isArray(s.mocks));
  if(s.schedule===undefined)s.schedule=defaultSchedule();
  if(s.packs===undefined)s.packs=[];
+ if(s.labs===undefined)s.labs={};
+ if(s.labLog===undefined)s.labLog=[];
+ check(obj(s.labs)&&Array.isArray(s.labLog));
+ if(typeof validLabs==='function')check(validLabs(s));
  check(validSchedule(s.schedule));
  const extra=readPacks(s.packs);
  for(const [id,n] of Object.entries(s.goals))check(knownSub(id)&&validScore(n)&&n>0);
@@ -116,7 +121,8 @@ function validateSave(s){
    const q=extra.get(row.id)||builtins.get(row.id);
    check(q&&q.sub===r.sub&&typeof row.value==='string'&&Number.isFinite(row.seconds)&&row.seconds>=0);
    check(row.reason==null||row.reason===''||reasons.includes(row.reason));check(row.note==null||typeof row.note==='string');
-   for(const flag of ['paper','invalid','locked','guessed'])check(row[flag]==null||typeof row[flag]==='boolean');
+   for(const flag of ['paper','invalid','locked','guessed','flagged'])check(row[flag]==null||typeof row[flag]==='boolean');
+   check(row.scratch==null||typeof row.scratch==='string');
    check(!row.paper||q.type==='manual');check(!row.locked||q.type!=='manual');
    check(!row.invalid||q.type==='manual'&&q.sub==='russian');
    check(row.points==null||Number.isInteger(row.points)&&row.points>=0&&row.points<=q.max);
@@ -257,7 +263,7 @@ function finish(r){
   if(q.type!=='manual')row.points=gradeShort(q,row.value);
   else row.points=isAnswered(row)?null:0;
  }
- r.finished=Date.now();
+ r.finished=r.expired?r.started+r.limit*1000:Date.now();
  state.runs.unshift(r);delete state.active[r.sub];save();
 }
 
@@ -3066,7 +3072,7 @@ function dailyPlan(){
  const p=state.schedule,day=dayIndex(),weekday=new Date(day*86400000).getUTCDay();
  if(!p.days.includes(weekday))return {rest:true,blocks:[],minutes:p.minutes};
  const blocks=[];
- for(const sub of Object.keys(subjects)){
+ for(const sub of studyOrder){
   const days=p.dates[sub]?fromDate(p.dates[sub])-day:null;
   if(days!==null&&days<0)continue;
   const st=statistics(sub),due=st.repeats.filter(t=>t.due<=day).length;
@@ -3177,6 +3183,8 @@ async function addPack(file){
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
+ lab:'M2 5q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1z M12 6v15 M5 10h4 M5 14h4 M15 10h4 M15 14h4',
+ flag:'M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0',
  home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
  practice:'M3 6l9-4 9 4-9 4z M3 11l9 4 9-4 M3 16l9 4 9-4',
  exams:'M7 4H4v17h16V4h-3 M8 2h8v5H8z M8 12h8 M8 16h6',
@@ -3191,8 +3199,8 @@ const paths={
  check:'M4 12l5 5L20 6',edit:'M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4',
 };
 const icon=k=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
-const nav={home:'Обзор',practice:'Тренировка',exams:'Пробники',mistakes:'Ошибки',progress:'Прогресс',settings:'Настройки'};
-const names=Object.keys(subjects);
+const nav={home:'Обзор',lab:'Практикум',practice:'Тренировка',exams:'Пробники',mistakes:'Ошибки',progress:'Прогресс',settings:'Настройки'};
+const names=studyOrder;
 const showDate=ms=>new Date(ms).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const minuteTime=n=>Math.floor(n/60)+' ч '+n%60+' мин';
@@ -3219,8 +3227,8 @@ function art(){
 }
 let page='home',current=null,filter='all',ready=location.protocol==='file:',offlineText='',flash='';
 function menu(){
- return `<aside>${logo()}<nav>${Object.entries(nav).map(([k,v])=>goBtn(k,icon(k)+`<span>${v}</span>`,page===k?'on':'')).join('')}</nav>
- <div class="status"></div></aside>`;
+ return `<aside>${logo()}<nav>${Object.entries(nav).filter(([k])=>k!=='settings').map(([k,v])=>goBtn(k,icon(k)+`<span>${v}</span>`,page===k?'on':'')).join('')}</nav>
+ ${goBtn('settings',icon('settings')+'<span>Настройки</span>','sidePrefs '+(page==='settings'?'on':''))}<div class="status"></div></aside>`;
 }
 function status(){
  document.querySelectorAll('.status').forEach(el=>{
@@ -3259,7 +3267,7 @@ function recommendation(st){
 function home(st){
  const [title,desc,action]=recommendation(st);
  return `<section class="hero">${art()}<div><div class="eyebrow">${icon('aim')} Рекомендация <i></i> ${subjects[state.sub].name}</div>
- <h2>${title}</h2><p>${desc}</p>${action}</div></section>${dailyPanel()}${subjectCards()}
+ <h2>${title}</h2><p>${desc}</p>${action}</div></section>${labShortcut()}${dailyPanel()}${subjectCards()}
  <div class="heading line"><h2>Быстрый старт</h2></div><div class="cards actions">
  ${[['practice','По теме','Выбери навык или номер'],['exams','Пробный ЕГЭ','Два варианта с таймером'],['mistakes','Разбор ошибок',st.mistakes.length?'К повторению · '+st.mistakes.length:'Ответы и объяснения']].map(([p,t,h])=>goBtn(p,icon(p)+`<span><b>${t}</b><small>${h}</small></span>`+icon('arrow'),'action')).join('')}</div>`;
 }
@@ -3271,7 +3279,7 @@ function practice(st){
  const bank=training(state.sub).filter(q=>!levelFilter||q.level===levelFilter),topics=[...new Set(bank.map(q=>q.topic))];
  return draft()+`<div class="cards actions">${[['diagnostic','8 заданий без подсказок'],['quick','10 заданий с проверкой'],['timed','5 заданий за 10 минут']].map(([k,h])=>startBtn(k,`<span><b>${modes[k]}</b><small>${h}</small></span>${icon('arrow')}`,'action')).join('')}</div>`+
  (st.weak.length?panel('Что повторить',weakList(st),startBtn('weak','Смешанная тренировка')):'')+
- packButtons()+levelControls(bank)+
+ labShortcut()+packButtons()+levelControls(bank)+
  panel('Выбери тему',`<div class="two">${topics.map(topic=>startBtn('topic',`<span>${esc(topic)}</span>${icon('arrow')}`,'pick',`data-topic="${esc(topic)}"`)).join('')}</div>`)+
  panel('Задания по номеру',`<div class="two">${Array.from({length:subjects[state.sub].count},(_,i)=>{
  const a=bank.filter(q=>q.n===i+1);return a.length?startBtn('number',`<strong>№ ${i+1}</strong><span>${esc(a[0].skill)}</span><small>×${a.length}</small>`,'pick',`data-n="${i+1}"`):'';
@@ -3281,12 +3289,12 @@ function exams(st){
  const s=subjects[state.sub];
  return draft()+panel('Пробный экзамен',`<p>${s.count} заданий · ${minuteTime(s.minutes)} · максимум ${s.max} первичных баллов.</p>
  <p>Первые ${s.auto} заданий проверяются автоматически. Остальные оцени по критериям после сдачи. Можно писать на бумаге. Таймер продолжает идти, даже когда приложение закрыто.</p>
- <p>Оба варианта зарезервированы для контроля. В новых тренировках эти задания не встречаются.</p>
+ <p>Варианты зарезервированы для контроля. Отмечай сложные задания флажком, веди черновик и возвращайся к пропускам. Таймер предупредит за 30, 10, 5 и 1 минуту.</p>
  <div class="two">${[1,2].map(n=>{
  const r=st.runs.find(x=>x.kind==='exam'&&x.title.endsWith(' '+n));
  const seen=st.runs.some(x=>x.kind!=='exam'&&x.rows.some(row=>questions.get(row.id).variant===n));
  return `<div class="box"><h3>Вариант ${n}</h3><p>${r?runBtn(r,'Посмотреть последнюю попытку'):seen?'Часть заданий встречалась в прошлой версии':'Ещё не пройден'}</p>${startBtn('exam','Начать пробник '+icon('arrow'),'primary',`data-variant="${n}"`)}</div>`;
- }).join('')}</div>`)+panel('Как считаются баллы',`<p>Это авторские тренировочные варианты по структуре ЕГЭ 2027. Разбор и критерии адаптированы для самопроверки. Результат в первичных баллах ориентировочный.</p><p>Если есть результат школьного пробника по шкале до 100, ${goBtn('settings','внеси его в настройки')}, чтобы сравнить с целью.</p>`);
+ }).join('')}</div>`)+comparePanel()+panel('Как считаются баллы',`<p>Это авторские тренировочные варианты по структуре ЕГЭ 2027. Разбор и критерии адаптированы для самопроверки. Результат в первичных баллах ориентировочный.</p><p>Если есть результат школьного пробника по шкале до 100, ${goBtn('settings','внеси его в настройки')}, чтобы сравнить с целью.</p>`);
 }
 function weakList(st){
  return st.weak.slice(0,4).map(g=>{
@@ -3305,7 +3313,7 @@ function progress(st){
  const s=score(r);return `<div class="item"><div><b>${esc(r.title)}</b><small>${showDate(r.finished)}${s.graded?' · '+s.earned+' из '+s.graded+' первичных':''}${s.pending?' · ждут оценки '+s.pending:''}</small></div>${runBtn(r,'Разбор '+icon('arrow'))}</div>`;
  });
  const history=entries.slice(0,3).join('')+(entries.length>3?`<details><summary>Предыдущие занятия · ${entries.length-3}</summary>${entries.slice(3).join('')}</details>`:'');
- return goalSummary()+panel('Цель и школьные пробники',`<h3>${goal?goal+' / 100':'Цель не задана'}${m&&goal?(m.score>=goal?' · цель достигнута':' · до цели ещё '+(goal-m.score)):''}</h3>${forecast(sub)}
+ return weeklyShortcut()+goalSummary()+panel('Цель и школьные пробники',`<h3>${goal?goal+' / 100':'Цель не задана'}${m&&goal?(m.score>=goal?' · цель достигнута':' · до цели ещё '+(goal-m.score)):''}</h3>${forecast(sub)}
  ${m?`<div class="strip">${mocks.map(x=>`<div><b>${x.score}</b>${showDate(x.date+'T12:00')}</div>`).join('')}</div>`:empty('Добавь результат по 100-балльной шкале. Процент за тренировку считается отдельно.')}`,goBtn('settings','Изменить'))+
  gainPanel(st)+
  panel('История занятий',history||empty('Пройди первую тренировку, чтобы увидеть результат.'),goBtn('practice','К тренировкам'))+
@@ -3323,7 +3331,7 @@ function settings(){
  ${state.mocks.map((x,i)=>`<div class="item">${subjects[x.sub].name} · ${showDate(x.date+'T12:00')} · ${x.score} / 100 ${btn('delete','Удалить','link',`data-i="${i}"`)}</div>`).join('')}`)+
  panel('Сохранение и перенос',`<div class="status"></div><p>Ответы хранятся только в этом браузере на устройстве. Перед очисткой данных, обновлением автономного файла или переходом на другое устройство скачай копию.</p>
  <div class="buttons">${btn('export','Скачать копию','primary')}${btn('import','Загрузить копию')}${damaged!==null?btn('original','Скачать повреждённый оригинал'):''}<input hidden type="file" id="backup" accept=".json,application/json"></div>`)+
- packSettings()+panel('Что нового',`<b>Вектор · 1.3</b><p>Карта знаний по каждому номеру, динамика пробников и подсказки для повторения.</p><b>1.2</b><p>План на день, интервальные повторения и отметка «Ответил наугад».</p><b>1.1</b><p>900 встроенных заданий, три уровня сложности, отдельные контрольные варианты и импорт наборов.</p><b>1.0</b><p>Три предмета, самопроверка, журнал ошибок и автономная работа.</p>`);
+ packSettings()+panel('Что нового',`<b>Вектор · 1.6</b><p>Флажки и черновики в пробниках, предупреждения таймера, анализ времени и сравнение попыток. В прогрессе доступен недельный отчёт для печати и отправки.</p><b>1.5</b><p>Предметные тренажёры с сохранением ответов и повторением трудных упражнений.</p><b>1.4</b><p>Справочник по всем номерам ЕГЭ с поиском, примерами и разбором частых ошибок.</p><b>1.3</b><p>Карта знаний по каждому номеру, динамика пробников и подсказки для повторения.</p><b>1.2</b><p>План на день, интервальные повторения и отметка «Ответил наугад».</p><b>1.1</b><p>900 встроенных заданий, три уровня сложности, отдельные контрольные варианты и импорт наборов.</p><b>1.0</b><p>Три предмета, самопроверка, журнал ошибок и автономная работа.</p>`);
 }
 
 ;
@@ -3421,6 +3429,1636 @@ const samplePack={format:'vector-1',title:'Прямоугольники',sub:'ma
 ]};
 
 ;
+// Справочник и тренажёры работают независимо от черновиков пробников.
+window.LABS={};
+const countWords=s=>(s.match(/[\p{L}]+(?:[-‐‑][\p{L}]+)*/gu)||[]).length;
+let labView='tools',labId='',labSearch='',labNumber=0,labTick=0;
+const labData=()=>window.LABS[state.sub];
+const toolCode=(sub,id)=>sub+'.'+id;
+const toolFor=code=>{
+ const [sub,id]=code.split('.');
+ return knownSub(sub)&&window.LABS[sub]?.tools.find(t=>t.id===id&&toolCode(sub,t.id)===code);
+};
+const validIndex=(v,list)=>Number.isInteger(v)&&v>=0&&v<list.length;
+const validIndices=(a,list)=>Array.isArray(a)&&a.every(x=>validIndex(x,list))&&new Set(a).size===a.length;
+const isSeconds=n=>Number.isFinite(n)&&n>=0;
+function validLabs(s){
+ for(const [code,d] of Object.entries(s.labs)){
+  const tool=toolFor(code);
+  if(!tool||!d||!validIndices(d.order,tool.items)||!d.order.length||!Number.isInteger(d.pos)||d.pos<0||d.pos>d.order.length||
+     !Array.isArray(d.results)||d.results.length!==d.pos||!d.results.every(v=>typeof v==='boolean')||
+     !isSeconds(d.seconds)||typeof d.show!=='boolean'||typeof d.text!=='string'||
+     !Array.isArray(d.fields)||!d.fields.every(v=>typeof v==='string')||!Array.isArray(d.picks)||!Array.isArray(d.mix)||
+     typeof d.x!=='number'||!(d.x>=-6&&d.x<=6))return false;
+  const item=tool.items[d.order[d.pos]];
+  if(!item)continue;
+  const {kind}=item;
+  if(!validIndices(d.checks,item.checks||[]))return false;
+  const options=labOptions(item);
+  if(!validIndices(d.mix,options)||d.mix.length!==options.length)return false;
+  if(kind==='match'){
+   if(d.picks.length!==item.pairs.length||!d.picks.every(v=>v===-1||validIndex(v,item.pairs)))return false;
+  }else if(!validIndices(d.picks,options))return false;
+  if(d.fields.length!==(item.fields?.length||0))return false;
+ }
+ return s.labLog.every(e=>{
+  if(!e||typeof e.code!=='string')return false;
+  const q=toolFor(e.code)?.items?.[e.index];
+  return Number.isInteger(e.index)&&q&&typeof e.ok==='boolean'&&isSeconds(e.seconds)&&Number.isFinite(e.at)&&e.at>0&&e.at<8640000000000000&&
+   (e.writing===undefined||q.kind==='write'&&Array.isArray(e.writing)&&e.writing.length===q.fields.length&&e.writing.every(s=>typeof s==='string'));
+ });
+}
+function labOptions(item){
+ return item.options||item.parts||item.pairs||item.fields||item.chunks||Array.from(item.word||'');
+}
+function newItem(d,tool){
+ const q=tool.items[d.order[d.pos]];
+ d.seconds=0;d.x=0;d.show=false;d.text='';d.checks=[];
+ d.fields=q?.fields?.map(()=>'')||[];
+ d.picks=q?.pairs?.map(()=>-1)||[];
+ d.mix=q?shuffled(labOptions(q).map((_,i)=>i)):[];
+ if(q?.kind==='match'&&d.mix.length>1&&d.mix.every((v,i)=>i===v))d.mix.push(d.mix.shift());
+}
+function labOpen(id,order){
+ const code=toolCode(state.sub,id),tool=toolFor(code);
+ if(!tool)return;
+ labId=id;labView='active';page='lab';
+ if(!state.labs[code]||order){
+  const d=state.labs[code]={order:order||tool.items.map((_,i)=>i),pos:0,results:[]};
+  newItem(d,tool);save();
+ }
+ labTick=Date.now();render();
+}
+function labNow(){
+ if(page!=='lab'||labView!=='active')return;
+ const code=toolCode(state.sub,labId),tool=toolFor(code),d=state.labs[code];
+ if(d&&tool)return {code,tool,d,q:tool.items[d.order[d.pos]]};
+}
+function labTime(){
+ const c=labNow();
+ if(c?.q&&labTick)c.d.seconds+=Math.max(0,Date.now()-labTick)/1000;
+ labTick=c?.q&&!document.hidden?Date.now():0;
+}
+const studyButton=(action,label,cls='soft',data='')=>btn('lab',label,cls,`data-do="${action}" ${data}`);
+function labShortcut(){
+ const {tools,articles}=labData();
+ const open=tools.find(t=>{
+  const d=state.labs[toolCode(state.sub,t.id)];
+  return d&&d.pos<d.order.length;
+ });
+ return `<section class="studyStrip"><span class="studyLogo">${icon('lab')}</span><div><b>Практикум · ${subjects[state.sub].name}</b>
+ <small>${open?'Можно продолжить · '+esc(open.title):'Тренажёров — '+tools.length+' · статей — '+articles.length}</small></div>
+ <div class="buttons">${open?studyButton('open','Продолжить','primary',`data-tool="${open.id}"`):studyButton('tools','Тренажёры','primary')}${studyButton('theory','Теория')}</div></section>`;
+}
+function articleBlock(a,i,links=true){
+ const sources=(a.sources||[]).filter(s=>/^https:\/\//.test(s.url)).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)}</a>`).join(' · ');
+ return `<details class="articleBox" data-article="${i}"><summary><span>${esc(a.title)}<small>${esc(a.section)} · № ${a.nums.join(', ')}</small></span></summary>
+ <article>${esc(a.body)}</article><div class="sample"><b>Пример</b><article>${esc(a.example)}</article></div>
+ <p class="pitfall"><b>Частая ошибка</b><br>${esc(a.pitfall)}</p>${sources?`<p>${sources}</p>`:''}
+ ${links?`<div class="buttons">${a.nums.map(n=>startBtn('number','Решать № '+n,'soft',`data-n="${n}"`)).join('')}</div>`:''}</details>`;
+}
+function relatedTheory(q){
+ const articles=window.LABS[q.sub].articles;
+ return `<details class="related"><summary>${icon('lab')} Повторить теорию · № ${q.n}</summary>
+ ${articles.map((a,i)=>a.nums.includes(q.n)?articleBlock(a,i,false):'').join('')}</details>`;
+}
+function labFilter(){
+ const term=cleanText(labSearch);let visible=0;
+ document.querySelectorAll('.theoryList [data-article]').forEach(el=>{
+  const a=labData().articles[+el.dataset.article];
+  const match=(!labNumber||a.nums.includes(labNumber))&&cleanText([a.title,a.section,a.body,a.example,a.pitfall].join(' ')).includes(term);
+  el.hidden=!match;if(match)visible++;
+ });
+ if($('#articleCount'))$('#articleCount').textContent=visible?'Найдено статей — '+visible:'Совпадений нет. Измени запрос или номер.';
+}
+function lab(){
+ const {tools,articles}=labData();
+ if(labNow())return workout(labNow());
+ const switcher=`<div class="labSwitch">${studyButton('tools','Тренажёры · '+tools.length,labView==='tools'?'primary':'soft')}
+ ${studyButton('theory','Справочник · '+articles.length,labView==='theory'?'primary':'soft')}</div>`;
+ if(labView==='theory')return switcher+`<section class="panel theoryList"><div class="two">
+ <label>Найти в справочнике<input id="labQuery" type="search" value="${esc(labSearch)}" placeholder="Термин, правило или пример"></label>
+ <label>Номер ЕГЭ<select id="labNumber"><option value="0">Все номера</option>${Array.from({length:subjects[state.sub].count},(_,i)=>`<option value="${i+1}" ${labNumber===i+1?'selected':''}>№ ${i+1}</option>`).join('')}</select></label></div>
+ <small id="articleCount"></small>${articles.map((a,i)=>articleBlock(a,i)).join('')}</section>`;
+ return switcher+`<div class="toolGrid">${tools.map((tool,i)=>{
+  const d=state.labs[toolCode(state.sub,tool.id)],finished=d?.pos===d?.order.length&&!!d;
+  return studyButton('open',`<span class="toolTop"><span class="toolNum">${String(i+1).padStart(2,'0')}</span><small>№ ${tool.nums.join(', ')}</small>${icon('arrow')}</span>
+  <b>${esc(tool.title)}</b><span>${esc(tool.description)}</span>
+  <small>${d?(finished?'Завершено · верно '+d.results.filter(Boolean).length:'Продолжить · пройдено '+d.pos)+' из '+d.order.length:'Заданий — '+tool.items.length}</small>
+  <progress max="${d?.order.length||tool.items.length}" value="${d?.pos||0}"></progress>`,'toolCard',`data-tool="${tool.id}"`);
+ }).join('')}</div>`;
+}
+function graphPicture(q,x){
+ const {a,b,c}=q.graph;
+ const y=a*x*x+b*x+c,at=v=>162+24*v,num=v=>String(Math.round(v*100)/100).replace('.',',');
+ const grid=Array.from({length:13},(_,i)=>i-6);
+ return `<svg viewBox="0 0 324 324" class="plot" role="img" aria-label="График функции. Перемещай точку ползунком">
+ <defs><clipPath id="frame"><rect x="18" y="18" width="288" height="288"/></clipPath></defs>
+ ${grid.map(k=>`<path d="M18 ${at(k)}H306 M${at(k)} 18V306" stroke="${k?'#dce4df':'#344e50'}"/>${k?`<text x="${at(k)}" y="176">${k}</text><text x="150" y="${at(-k)+4}">${k}</text>`:''}`).join('')}
+ <text x="314" y="155">x</text><text x="172" y="13">y</text><text x="154" y="176">0</text>
+ <g clip-path="url(#frame)"><path d="M${Array.from({length:241},(_,j)=>{const t=j/20-6;return at(t)+' '+at(-(a*t*t+b*t+c));}).join(' L')}" stroke="#17685a" stroke-width="2.8" fill="none"/>
+ <path d="M${at(x)} 162 V${at(-y)} H162" stroke="#ba501f" stroke-dasharray="4 3"/><circle cx="${at(x)}" cy="${at(-y)}" r="5" fill="#dc642e"/></g></svg>
+ <b>x = ${num(x)} &nbsp; · &nbsp; y = ${num(y)}</b>`;
+}
+function itemUI(q,d){
+ const select=(i,label,on=d.picks.includes(i))=>studyButton('pick',label,on?'selected':'',`data-index="${i}" aria-pressed="${on}"`);
+ switch(q.kind){
+  case 'card':return d.show?`<div class="sample"><article>${esc(q.answer)}</article></div>`:'';
+  case 'choice':return `<div class="toolChoices">${d.mix.map(i=>select(i,esc(q.options[i]))).join('')}</div>`;
+  case 'match':return q.pairs.map(([term],i)=>`<label class="pair"><span>${esc(term)}</span><select data-pair="${i}"><option value="-1">Выбери пару</option>${d.mix.map((j,k)=>`<option value="${j}" ${d.picks[i]===j?'selected':''}>${k+1}. ${esc(q.pairs[j][1])}</option>`).join('')}</select></label>`).join('')+
+   `<div class="pairKey">${d.mix.map((j,k)=>`<p><b>${k+1}.</b> ${esc(q.pairs[j][1])}</p>`).join('')}</div>`;
+  case 'build':return `<div class="assembly">${d.picks.map((j,i)=>select(j,(i+1)+'. '+esc(q.parts[j])+' ×')).join('')||'Выбери первый шаг'}</div>
+   <div class="toolChoices">${d.mix.filter(i=>!d.picks.includes(i)).map(i=>select(i,esc(q.parts[i]))).join('')}</div>`;
+  case 'stress':return `<div class="stress">${Array.from(q.word).map((c,i)=>/[аеёиоуыэюя]/i.test(c)?select(i,esc(d.picks.includes(i)?c.toUpperCase():c)):esc(c)).join('')}</div>`;
+  case 'comma':return `<div class="commas">${q.chunks.map((s,i)=>esc(s)+(i<q.chunks.length-1?select(i,d.picks.includes(i)?',':'·'):'')).join('')}</div>`;
+  case 'highlight':return `<div class="highlights">${q.chunks.map((s,i)=>select(i,esc(s))).join(' ')}</div>`;
+  case 'write':return q.fields.map((name,i)=>`<label>${i+1}. ${esc(name)}<textarea data-field="${i}" rows="3" placeholder="Свой вариант">${esc(d.fields[i])}</textarea></label>`).join('')+
+   `<small id="draftWords">Слов в ответе — ${countWords(d.fields.join(' '))}</small>`;
+  default:return (q.kind==='graph'?`<div class="figure"><div id="plot">${graphPicture(q,d.x)}</div><label>Перемещай точку по оси x<input type="range" min="-6" max="6" step="0.5" id="plotX" value="${d.x}"></label></div>`:q.kind==='geometry'?`<div class="figure">${q.svg}</div>`:'')+
+   `<label>Ответ<input id="toolNumber" type="text" autocomplete="off" placeholder="Введи число" value="${esc(d.text)}"></label>`;
+ }
+}
+function canCheck(q,d){
+ if(q.kind==='write')return d.fields.every(s=>s.trim());
+ if(q.kind==='card'||q.kind==='comma')return true;
+ if(q.kind==='match')return d.picks.every(i=>i>=0);
+ if(['graph','number','geometry'].includes(q.kind))return isNumber(d.text);
+ return d.picks.length>0;
+}
+function gradeLab(q,d){
+ if(q.kind==='match')return d.picks.every((v,i)=>i===v);
+ if(q.kind==='build')return d.picks.join(',')===q.answer.join(',');
+ if(q.kind==='highlight'||q.kind==='comma')return d.picks.length===q.answer.length&&q.answer.every(i=>d.picks.includes(i));
+ if(q.kind==='choice'||q.kind==='stress')return d.picks[0]===q.answer;
+ return gradeShort({type:'number',answer:q.answer,max:1},d.text)===1;
+}
+function labKey(q){
+ switch(q.kind){
+  case 'stress':return Array.from(q.word).map((c,i)=>i===q.answer?c.toUpperCase():c).join('');
+  case 'choice':return q.options[q.answer];
+  case 'match':return q.pairs.map(pair=>pair.join(' — ')).join('\n');
+  case 'build':return q.answer.map((v,i)=>(i+1)+'. '+q.parts[v]).join('\n');
+  case 'comma':return q.chunks.map((chunk,i)=>chunk+(q.answer.includes(i)?',':'')).join(' ');
+  case 'highlight':return q.answer.map(i=>q.chunks[i]).join(' ');
+  default:return q.answer;
+ }
+}
+function workout({tool,d,q}){
+ const head=`<div class="line">${studyButton('tools','← Все тренажёры','link')}<small>${subjects[state.sub].name} · ${d.pos} из ${d.order.length}</small></div>
+ <h2 class="toolHeading">${esc(tool.title)}</h2><progress max="${d.order.length}" value="${d.pos}"></progress>`;
+ if(!q){
+  const hits=d.results.filter(Boolean).length;
+  return head+panel('Верно · '+hits+' из '+d.pos,`<p>${hits===d.pos?'Все задания пройдены.':'Можно повторить только задания, вызвавшие трудности.'}</p>
+   <div class="buttons">${hits<d.pos?studyButton('retry','Закрепить ошибки','primary'):''}${studyButton('restart','Пройти заново')}${studyButton('tools','Другие тренажёры','link')}</div>`)+savedWriting(tool);
+ }
+ const self=['card','write'].includes(q.kind);
+ const checked=d.show&&!self;
+ const feedback=checked?`<div class="feedback ${gradeLab(q,d)?'':'miss'}"><b>${gradeLab(q,d)?'Верно':'Проверь ответ'}</b><article>${esc(labKey(q))}</article></div>`:
+  d.show&&q.kind==='write'?`<div class="sample"><h3>Вариант разбора</h3>${q.sample.map((s,i)=>`<p><b>${esc(q.fields[i])}</b></p><article>${esc(s)}</article>`).join('')}
+  <h3>Проверь себя</h3>${q.checks.map((s,i)=>`<label class="paper"><input type="checkbox" data-criterion="${i}" ${d.checks.includes(i)?'checked':''}>${esc(s)}</label>`).join('')}
+  <b id="criteriaCount">Выполнено ${d.checks.length} из ${q.checks.length}</b></div>`:'';
+ return head+`<section class="panel itemPanel">
+ ${q.passage?`<details open class="passage"><summary>Исходный текст</summary><article>${esc(q.passage)}</article></details>`:''}
+ <article class="prompt">${esc(q.prompt)}</article><fieldset ${d.show?'disabled':''}>${itemUI(q,d)}</fieldset>
+ <div id="labFeedback">${feedback}${d.show?`<article>${esc(q.explain)}</article>`:''}</div>
+ <div class="buttons controls">${!d.show?studyButton('reveal',q.kind==='card'?'Показать ответ':q.kind==='write'?'Сверить с образцом':'Проверить','primary',canCheck(q,d)?'':'disabled'):
+  self?studyButton('again','Нужно повторить')+studyButton('know',q.kind==='card'?'Знаю':'Критерии выполнены','primary',q.kind==='write'&&q.checks.length!==d.checks.length?'disabled':''):
+  studyButton('next',d.pos+1===d.order.length?'К результату':'Дальше '+icon('arrow'),'primary')}</div></section>
+ <details class="related"><summary>${icon('lab')} Теория по теме</summary>${labData().articles.map((a,i)=>a.nums.some(n=>tool.nums.includes(n))?articleBlock(a,i,false):'').join('')}</details>${savedWriting(tool)}`;
+}
+function labInput(el){
+ if(el.id==='labQuery'){labSearch=el.value;labFilter();return;}
+ if(el.id==='labNumber'){labNumber=+el.value;labFilter();return;}
+ const c=labNow();if(!c?.q)return;
+ const {q,d}=c;
+ if(d.show&&el.dataset.criterion!=null){
+  d.checks=Array.from(document.querySelectorAll('[data-criterion]:checked'),x=>+x.dataset.criterion);
+  $('#criteriaCount').textContent=`Выполнено ${d.checks.length} из ${q.checks.length}`;
+  $('[data-do=know]').disabled=d.checks.length!==q.checks.length;
+  labTime();save();return;
+ }
+ if(d.show)return;
+ if(el.id==='toolNumber')d.text=el.value;
+ else if(el.id==='plotX'){d.x=+el.value;$('#plot').innerHTML=graphPicture(q,d.x);}
+ else if(el.dataset.field!=null){
+  d.fields[+el.dataset.field]=el.value;
+  $('#draftWords').textContent='Слов в ответе — '+countWords(d.fields.join(' '));
+ }else if(el.dataset.pair!=null)d.picks[+el.dataset.pair]=+el.value;
+ else return;
+ $('[data-do=reveal]').disabled=!canCheck(q,d);
+ labTime();save();
+}
+function labAction(data){
+ const a=data.do;
+ if(['tools','theory'].includes(a)){
+  page='lab';labView=a;labSearch='';labNumber=0;render();return;
+ }
+ if(a==='open'){labOpen(data.tool);return;}
+ const c=labNow();if(!c)return;
+ const {d,tool,q,code}=c;
+ if(a==='retry'||a==='restart'){
+  labOpen(tool.id,a==='retry'?d.order.filter((_,i)=>!d.results[i]):tool.items.map((_,i)=>i));return;
+ }
+ if(!q)return;
+ if(a==='pick'&&!d.show){
+  const i=+data.index;
+  if(['choice','stress'].includes(q.kind))d.picks=[i];
+  else if(d.picks.includes(i))d.picks=d.picks.filter(n=>n!==i);
+  else d.picks.push(i);
+  const before=$(`[data-do="pick"][data-index="${i}"]`);
+  const top=before?.getBoundingClientRect().top;
+  save();render(true);
+  const after=$(`[data-do="pick"][data-index="${i}"]`);
+  if(q.kind!=='build'&&after&&top!==undefined){window.scrollBy(0,after.getBoundingClientRect().top-top);after.focus({preventScroll:true});}
+  return;
+ }
+ if(a==='reveal'&&!d.show&&canCheck(q,d)){
+  d.show=true;save();render(true);$('#labFeedback').scrollIntoView({block:'nearest'});return;
+ }
+ if(d.show&&['know','again','next'].includes(a)){
+  const ok=a==='next'?gradeLab(q,d):a==='know';
+  state.labLog.unshift({code,index:d.order[d.pos],ok,seconds:d.seconds,at:Date.now(),...(q.kind==='write'?{writing:d.fields.slice()}:{})});
+  d.results.push(ok);d.pos++;newItem(d,tool);save();render();
+ }
+}
+function savedWriting(tool){
+ const responses=state.labLog.filter(e=>e.code===toolCode(state.sub,tool.id)&&e.writing);
+ if(!responses.length)return '';
+ return panel('Мои письменные ответы',responses.map(e=>{
+  const q=tool.items[e.index];
+  return `<details class="scratch"><summary>${showDate(e.at)} · упражнение ${e.index+1}</summary>
+   <article>${esc(q.prompt)}</article>${e.writing.map((text,i)=>`<p><b>${esc(q.fields[i])}</b></p><article>${esc(text)}</article>`).join('')}</details>`;
+ }).join(''));
+}
+
+;
+// Материалы для самостоятельной подготовки. Ссылки нужны только для чтения первоисточников.
+(() => {
+  'use strict';
+  const articles = [];
+  const tools = [];
+  const fipi = { title: 'ФИПИ · проверка развёрнутых ответов, 2026', url: 'https://doc.fipi.ru/ege/dlya-predmetnyh-komissiy-subektov-rf/2026/obschestvoznanie_mr_ege_2026.pdf' };
+  const law = (title, id) => ({ title, url: 'https://www.consultant.ru/document/cons_doc_LAW_' + id + '/' });
+  const constitution = refs => law('Конституция РФ · ст. ' + refs, 28399);
+  const civil = refs => law('ГК РФ · ст. ' + refs, 5142);
+  const family = law('СК РФ · ст. 31, 33–37, 40–42, 63', 8982);
+  const labour = law('ТК РФ · ст. 21, 22, 56, 70, 192, 193', 34683);
+  function section(section) {
+    return (title, nums, first, second, example, pitfall, ...sources) => {
+      articles.push({ title, section, nums, body: first + '\n\n' + second, example, pitfall, ...(sources.length ? { sources } : {}) });
+    };
+  }
+  const human = section('Человек и общество');
+  const econ = section('Экономика');
+  const social = section('Социальные отношения');
+  const politics = section('Политика');
+  const state = section('Конституция РФ');
+  const right = section('Право');
+  const response = section('Развёрнутый ответ');
+
+  human('Как найти два исключения в ряду понятий', [1, 3, 6, 15],
+    'Выпиши общее понятие вместе со всеми уточнениями. Спроси о каждой позиции отдельно, обладает ли она нужными признаками. У слов «формальные положительные санкции» два условия. Поощрение должно выражать одобрение и исходить от организации по установленным правилам.',
+    'Если общее понятие в условии не дано, найди самое точное основание, которое объединяет требуемое число позиций. Проверь его на всех примерах. Два исключения могут относиться к разным группам.',
+    'В ряду «роман, балет, симфония, басня, эксперимент, нравственный запрет» четыре позиции относятся к произведениям или жанрам искусства. Эксперимент относится к методам исследования, запрет здесь выражает норму морали.',
+    'Выбирать по словесному сходству. И научная статья, и рассказ написаны словами, но только рассказ в этой паре служит примером художественной литературы.');
+
+  human('Мотив, цель и результат деятельности', [1, 2, 3, 4, 18, 22],
+    'Потребность выражает нужду человека в чём-либо. Биологические потребности связаны с жизнью организма, социальные — с взаимодействием людей, духовные — с познанием и творчеством. Мотив побуждает действовать, цель описывает желаемый итог.',
+    'Субъект действует, объект испытывает воздействие. Средства помогают выполнить действия, результат показывает, что получилось в действительности. Чтобы определить вид деятельности, установи ведущую цель. В учении осваивают знания и умения, в труде создают полезный продукт, в игре действуют в условной ситуации.',
+    'Из желания помочь читателям волонтёр решил озвучить десять рассказов. Он работал с текстами с помощью микрофона и записал восемь. Помощь читателям — мотив, десять записей — цель, восемь — результат.',
+    'Указывать инструмент в качестве объекта. Звукорежиссёр исправляет фонограмму, а программой пользуется как средством.');
+
+  human('От ощущения к выводу. Формы познания и истина', [1, 2, 3, 4, 18, 24],
+    'Ощущение отражает отдельное свойство, восприятие даёт целостный образ присутствующего предмета, представление воспроизводит или создаёт образ без непосредственного воздействия предмета. В рациональном познании понятие выделяет общие существенные признаки, суждение что-то утверждает или отрицает, умозаключение связывает посылки с выводом.',
+    'Истинность определяется соответствием знания действительности. Объективность означает независимость содержания истины от желаний людей. Относительная истина верна в определённых границах и допускает уточнение. Практика позволяет сопоставить следствия из знания с реальным результатом действия.',
+    'Зритель видит целую скульптуру — восприятие. Дома мысленно воссоздаёт её облик — представление. Фраза «Скульптура отлита из бронзы» уже выражает суждение, которое можно проверить.',
+    'Считать любую неполную информацию ложной. Карта района верно передаёт расположение улиц, даже если на ней не показаны отдельные деревья.');
+
+  human('Научное исследование, факт и оценка', [1, 2, 3, 4, 17, 19, 20],
+    'Наблюдение фиксирует явление без целенаправленного изменения условий. В эксперименте исследователь изменяет условие и сравнивает результаты. Измерение даёт количественную характеристику. Опрос выясняет ответы людей на вопросы. Эти методы помогают получить эмпирические данные.',
+    'Гипотеза предлагает проверяемое объяснение. Теория объединяет понятия и закономерности в систему. Для проверки гипотезы ищут данные, способные в том числе опровергнуть её. В социальном познании важно различать проверяемое сообщение о событии и суждение о его ценности.',
+    '«За неделю клуб посетили 70 человек» можно сверить с журналом. «Это прекрасный результат» выражает оценку. «Рост связан с бесплатным входом» — гипотеза, для которой нужно проверить и другие возможные причины.',
+    'Принимать сообщение о чужом мнении за собственную оценку автора. Долю людей, назвавших выставку удачной, можно проверить по анкетам.');
+
+  human('Общество как система и направления его изменения', [2, 3, 4, 18, 19, 22, 24],
+    'В широком смысле общество охватывает способы взаимодействия людей и формы их объединения. Оно связано с природой, меняется и включает взаимозависимые сферы. В экономике производят и распределяют блага, в политике принимают властные решения, в социальной сфере взаимодействуют группы, в духовной создают и передают ценности.',
+    'Для традиционного общества типична опора на аграрный труд и обычай, для индустриального — массовое машинное производство, для постиндустриального — особая роль знаний и услуг. Глобализация усиливает связи между странами. Глобальные проблемы затрагивают человечество и требуют совместных усилий.',
+    'После автоматизации порта снизилась потребность в ручном труде. Колледж открыл программу для операторов. Изменение производства повлияло на занятость и содержание образования.',
+    'Относить страну к определённому типу по существованию одной фабрики. Сравни ведущие отрасли, характер труда и роль знаний.');
+
+  human('Культура, мировоззрение и образование', [1, 2, 3, 4, 18, 19, 25],
+    'Мировоззрение объединяет представления о мире, месте человека в нём и жизненных ориентирах. Обыденное мировоззрение опирается на житейский опыт, религиозное — на веру в сверхъестественное, научное — на обоснованные и проверяемые знания. Искусство передаёт опыт в художественных образах, мораль направляет поведение через представления о добре и зле.',
+    'В материальной культуре выделяют созданные человеком предметы, в духовной — идеи, нормы, смыслы. Народная культура живёт в коллективной традиции, массовая рассчитана на широкую аудиторию, элитарная часто требует специальной подготовки. Гуманизация образования усиливает внимание к личности, гуманитаризация — к дисциплинам о человеке и обществе.',
+    'В школе ученики выбирают собственный темп занятий — гуманизация. В техническом классе расширили программу истории искусства — гуманитаризация. Обмен учениками с зарубежной школой показывает интернационализацию.',
+    'Определять форму культуры только по способу распространения. Запись старинной народной песни в интернете сохраняет её фольклорное происхождение.');
+
+  econ('Ограниченность ресурсов, выбор и доходы от факторов', [1, 5, 6, 7, 18, 22],
+    'Возможности производства ограничены, а у ресурсов есть разные способы применения. Альтернативная стоимость выбора равна ценности лучшей из отвергнутых возможностей. Чтобы её определить, сравни варианты за один и тот же период и в одних единицах.',
+    'В учебной модели труд приносит заработную плату, земля и другие природные ресурсы — ренту, капитал — процент, предпринимательские способности — прибыль. Станки и здания служат многократно и относятся к основному капиталу. Сырьё и материалы расходуются в производственном цикле и относятся к оборотному.',
+    'На одном участке за сезон можно вырастить либо 8 тонн свёклы, либо 5 тонн моркови. Если других вариантов нет, альтернативная стоимость урожая моркови равна 8 тоннам свёклы.',
+    'Складывать доходы всех отвергнутых вариантов, хотя воспользоваться одновременно можно было лишь одним.');
+
+  econ('Как считать издержки, выручку и прибыль', [1, 5, 6, 7, 22],
+    'Выручку от продажи одного вида товара по единой цене находят умножением цены на проданное количество. Бухгалтерская прибыль в учебной задаче равна выручке за вычетом явных издержек. Для экономической прибыли дополнительно вычитают неявные издержки использования собственных ресурсов.',
+    'В кратком периоде постоянные издержки сохраняются при изменении выпуска. Переменные зависят от объёма производства. Средние общие издержки равны сумме постоянных и переменных издержек, делённой на число произведённых единиц при положительном выпуске.',
+    'Студия изготовила и продала 50 рамок по 800 рублей. Аренда составила 12 000 рублей, материалы — 300 рублей на рамку. Других затрат нет. Выручка равна 40 000, общие издержки — 27 000, прибыль — 13 000 рублей.',
+    'Относить любую зарплату к переменным расходам. Сдельная оплата зависит от выпуска, фиксированный оклад за месяц при тех же условиях сохраняется.');
+
+  econ('Рыночное равновесие и сдвиги кривых', [1, 5, 6, 7, 21],
+    'По вертикали графика отложена цена P, по горизонтали — количество Q. В точке пересечения спроса D и предложения S величины спроса и предложения равны. Изменение цены самого товара ведёт к движению вдоль кривой. Сдвиг кривой означает, что при прежней цене участники готовы купить или продать другое количество.',
+    'При обычных наклонах и неизменной второй кривой сдвиг D вправо повышает цену и количество, влево — снижает оба. Сдвиг S вправо снижает цену и увеличивает количество, влево — повышает цену и уменьшает количество. В №21 назови изменение цены, объясни один фактор именно для данного рынка и отдельно реши последнюю ситуацию.',
+    'На рынке стеклянных ваз подешевело сырьё. При прежних ценах мастерским выгодно выпускать больше ваз. Предложение выросло, S сместилась вправо, равновесная цена снизилась. Если отдельно рассмотреть рост спроса при прежнем предложении, цена повысится.',
+    'Объяснять сдвиг спроса на вазы снижением цены самих ваз. Проверь предпочтения покупателей, число покупателей или цены связанных товаров.', fipi);
+
+  econ('Конкуренция и роль государства в экономике', [5, 6, 7, 20, 22, 24, 25],
+    'При совершенной конкуренции множество продавцов предлагают однородный продукт и по отдельности не определяют рыночную цену. При монополистической конкуренции продавцов много, продукты различаются. Для олигополии характерна взаимозависимость нескольких крупных участников, для монополии — единственный продавец на данном рынке при отсутствии близких заменителей и высоких барьерах входа.',
+    'Государство защищает конкуренцию, устанавливает правила, перераспределяет доходы и организует предоставление общественных благ. Для чистого общественного блага характерны трудность исключения неплательщика и отсутствие соперничества в потреблении. Внешний эффект возникает, когда решение участников сделки затрагивает посторонних без соответствующей компенсации.',
+    'Производитель красок загрязняет реку, из-за чего рыбоводческое хозяйство ниже по течению несёт потери. Расходы хозяйства не вошли в цену краски. Это отрицательный внешний эффект.',
+    'Считать бесплатный для ученика учебник чистым общественным благом. Один и тот же экземпляр нельзя одновременно выдать каждому читателю в личное пользование.');
+
+  econ('Деньги, банки, бюджет семьи и инфляция', [5, 6, 7, 18, 19, 22, 25],
+    'Ценник показывает функцию меры стоимости, немедленный обмен денег на товар — средства обращения, погашение долга — средства платежа, сохранение денег на будущее — средства накопления. Привлекая вклад, банк формирует ресурсы, выдавая кредит — размещает их. Для семьи заём означает приток денег и обязательство вернуть долг.',
+    'Инфляция означает устойчивый рост общего уровня цен. Для оценки реального дохода раздели коэффициент изменения номинального дохода на коэффициент роста цен. При составлении бюджета сопоставляй доходы и расходы за одинаковый срок, отдельно учитывай резерв и выплаты по долгам.',
+    'Номинальный доход вырос на 8%, цены — на 12%. Отношение 1,08 к 1,12 примерно равно 0,964. На новый доход можно купить примерно на 3,6% меньше прежнего набора благ.',
+    'Принимать замедление инфляции за снижение цен. При снижении темпа с 9% до 5% за год общий уровень цен продолжает расти.', { title: 'Банк России · что такое инфляция', url: 'https://www.cbr.ru/dkp/about_inflation/' });
+
+  econ('ВВП, безработица и государственный бюджет', [1, 5, 6, 7, 20, 22, 24],
+    'ВВП измеряет стоимость конечных товаров и услуг, произведённых на территории страны за период. При подсчёте по добавленной стоимости из стоимости выпуска вычитают промежуточное потребление. Реальный ВВП позволяет сравнивать выпуск в сопоставимых ценах. Превышение расходов бюджета над доходами образует дефицит, обратное соотношение — профицит.',
+    'Для признания человека безработным в статистической модели важны отсутствие работы, её поиск и готовность приступить к ней. Рабочая сила включает занятых и безработных. Фрикционная безработица связана с поиском подходящей работы, структурная — с несоответствием навыков или размещения работников спросу на труд, циклическая — со спадом экономики.',
+    'В городе 900 занятых и 100 безработных, ещё 250 человек вне рабочей силы. Уровень безработицы равен 100 / (900 + 100) × 100% = 10%.',
+    'Считать перепродажу старого велосипеда новым выпуском. Отдельно оказанная в этом году услуга посредника входит в выпуск текущего года.');
+
+  social('Группы, статусы, роли и социализация', [1, 8, 18, 19, 20, 22, 24],
+    'В малой группе участники общаются непосредственно, их связывают общие занятия и нормы. Формальная группа организована по установленным правилам, неформальная складывается из личных связей. Статус описывает положение человека, роль — ожидаемое поведение носителя этого статуса.',
+    'Социализация охватывает усвоение норм, ценностей, способов действия и социальных ролей на протяжении жизни. Её агентами могут быть родители, друзья, учителя, коллеги. В семье воспитательная функция связана с передачей норм, хозяйственная — с ведением быта, эмоциональная — с поддержкой близких.',
+    'У новичка в оркестре появился статус концертмейстера. От него ждут, что он согласует работу группы музыкантов. Когда старший коллега объясняет порядок репетиций, он помогает новичку освоить роль.',
+    'Считать любую небольшую совокупность людей малой группой. Одновременное ожидание поезда ещё не создаёт устойчивых связей.');
+
+  social('Как различить виды социальной мобильности', [1, 8, 18, 19, 22, 24],
+    'Стратификация означает иерархическое деление общества на слои. При сравнении положения людей учитывают доход, богатство, власть, образование и престиж. Доход измеряется за период, богатство характеризует накопленное имущество за вычетом обязательств на определённую дату.',
+    'Вертикальная мобильность предполагает повышение или понижение положения, горизонтальная сохраняет его уровень. Сравнение собственной карьеры в разные годы показывает внутрипоколенную мобильность, сравнение детей с родителями — межпоколенную. Эти два основания можно сочетать.',
+    'Библиотекарь перешла на равную должность в другой филиал, затем возглавила сеть библиотек. Первый переход горизонтальный, второй восходящий вертикальный. Оба относятся к её собственной карьере.',
+    'Называть переезд восходящей мобильностью лишь из-за размера нового города. Нужны данные об изменении положения.');
+
+  social('Нормы, санкции и разрешение конфликтов', [1, 8, 18, 19, 20, 22, 25],
+    'Норма задаёт образец поведения, санкция выражает реакцию на его соблюдение или нарушение. По направленности санкции бывают положительными и отрицательными, по способу применения — формальными и неформальными. Совесть и самостоятельная оценка поступка относятся к самоконтролю.',
+    'Отклонение от нормы может вызвать как осуждение, так и одобрение. Для социального конфликта важно столкновение интересов сторон. Переговоры предполагают прямое обсуждение, посредничество — помощь третьей стороны в поиске решения, компромисс — взаимные уступки.',
+    'Два кружка претендовали на зал в пятницу. Завуч помог обсудить расписание, и каждый кружок согласился проводить часть встреч в другой день. Действия завуча показывают посредничество, итог — компромисс.',
+    'Смешивать отрицательную реакцию и официальное взыскание. Недовольство коллег остаётся неформальной санкцией, даже если его выразили на работе.');
+
+  social('Читаем результаты опроса без лишних выводов', [9, 17, 20, 22],
+    'Сначала определи, кто отвечал, к какой группе относится каждый процент и можно ли было выбрать несколько ответов. Разность двух долей выражают в процентных пунктах. Чтобы перейти к числу людей, умножь долю на размер соответствующей группы.',
+    '«Чаще других» обозначает наибольшую долю, «более половины» требует строго больше 50%. При нескольких ответах сумма долей может превышать 100%. Для вывода о динамике нужны сопоставимые данные за разные периоды. Одно сравнение групп не доказывает причину различий.',
+    'Велосипед выбрали 40% из 150 школьников и 30% из 300 студентов. Доля среди школьников выше на 10 процентных пунктов. Число выбравших велосипед больше среди студентов — 90 против 60.',
+    'Заменять «среди участников опроса» на «среди всех жителей страны», если о составе и представительности выборки ничего не сказано.');
+
+  politics('Политическая власть и правовое государство', [1, 10, 11, 12, 18, 20, 22, 24],
+    'Политическая власть позволяет влиять на принятие значимых для общества решений. Государство имеет территорию, суверенитет, публичный аппарат управления и принуждения, устанавливает общеобязательные правовые нормы и взимает налоги. Суверенитет выражается в верховенстве государственной власти внутри страны и независимости вовне.',
+    'Легальность характеризует соответствие установленному праву, легитимность — общественное признание права властвовать. В правовом государстве власть ограничена правом, права человека защищены судом, а разделение властей и взаимный контроль препятствуют сосредоточению полномочий.',
+    'Суд отменил незаконное решение ведомства по жалобе жителя. Здесь видны судебная защита права и возможность проверить действия исполнительной власти.',
+    'Считать любое государство с письменными законами правовым. Важно, ограничены ли законом сами органы власти и можно ли защитить нарушенное право.');
+
+  politics('Форма государства. Три независимых вопроса', [1, 10, 11, 22, 24],
+    'Форма правления показывает, как образуются высшие органы власти и как они взаимодействуют. Различают монархии и республики. В парламентской республике правительство зависит от доверия парламента. В типичной президентской республике президент возглавляет исполнительную власть, правительство формируется без опоры на парламентское большинство.',
+    'Государственно-территориальное устройство раскрывает отношения центра и территорий. В федерации у субъектов есть собственная конституционно закреплённая компетенция. Политический режим описывает методы осуществления власти. Для демократии существенны реальная конкуренция, защищённые права и возможность смены власти.',
+    'Глава государства получает престол по наследству, кабинет формирует парламентское большинство, партии свободно конкурируют. Это признаки парламентской монархии и демократического режима. Данных о территориальном устройстве пока нет.',
+    'Выводить федеративное устройство только из существования областей или двух палат парламента.');
+
+  politics('Выборы, партии и гражданское общество', [1, 10, 11, 19, 20, 22, 24, 25],
+    'При мажоритарной системе решает результат кандидата в округе. Для относительного большинства нужно опередить соперников, для абсолютного — получить больше половины голосов по установленным правилам. При пропорциональной системе мандаты распределяют между списками в зависимости от поддержки. Смешанная сочетает оба механизма.',
+    'Политическая партия стремится участвовать в осуществлении власти, выражает интересы сторонников, разрабатывает программу и выдвигает кандидатов. Гражданское общество включает добровольные объединения и самостоятельные инициативы граждан. Политическое участие возможно через выборы, общественные обсуждения и обращения к власти.',
+    'В одномандатном округе кандидаты получили 43%, 34% и 23% голосов. При относительном большинстве выигрывает первый. При требовании абсолютного большинства ни один из этих результатов недостаточен.',
+    'Принимать наличие партий за доказательство пропорциональной системы. Партии могут выдвигать кандидатов и по округам.');
+
+  state('Основы строя, права и обязанности', [10, 12, 14, 23, 25],
+    'Социальный характер государства раскрывают поддержка семьи, охрана труда и здоровья, установление государственных пенсий. Светский характер выражается в равенстве религиозных объединений перед законом, их отделении от государства и невозможности придать религии обязательный или государственный статус.',
+    'Различай адресатов нормы. Каждому гарантирована судебная защита прав. Участие в управлении делами государства Конституция закрепляет за гражданами РФ. К обязанностям каждого относятся уплата законно установленных налогов и сборов, сохранение природы и бережное отношение к природным богатствам.',
+    'Если нужно подтвердить политическое многообразие, подойдут признание многопартийности и равенство общественных объединений перед законом. Для характеристики социального государства уместнее указать поддержку инвалидов и пожилых граждан.',
+    'Подменять свободу труда гарантией предоставления любой желаемой должности. Человек свободно выбирает род занятий и профессию.', constitution('7, 13, 14, 32, 37, 46, 57, 58'));
+
+  state('Кто предлагает, утверждает, назначает и подписывает', [10, 12, 13, 22, 23],
+    'Президент РФ представляет Государственной Думе кандидатуру Председателя Правительства РФ. В обычной процедуре Дума утверждает кандидатуру, Президент назначает Председателя. Выборы Президента назначает Совет Федерации, выборы Государственной Думы — Президент. Амнистию объявляет Дума, помилование осуществляет Президент.',
+    'Правительство разрабатывает федеральный бюджет, представляет его Думе и обеспечивает исполнение. Дума принимает федеральный закон о бюджете, Совет Федерации обязательно рассматривает его. Президент подписывает и обнародует федеральные законы. Проверка конституционности закона в предусмотренном порядке относится к Конституционному Суду РФ.',
+    'В формулировках «представляет Думе кандидатуру Председателя Центрального банка» и «назначает Председателя Центрального банка» назван один пост. Первое действие выполняет Президент, второе — Государственная Дума.',
+    'Ориентироваться только на слово «бюджет». Уточни, идёт ли речь о разработке проекта, принятии закона или исполнении бюджета.', constitution('83, 84, 89, 102, 103, 105, 106, 114, 125'));
+
+  state('Федерация и её субъекты. Предметы ведения', [11, 12, 13, 15, 23],
+    'К ведению Российской Федерации относятся оборона и безопасность, внешняя политика, гражданство РФ, федеральный бюджет, денежная эмиссия, гражданское и уголовное законодательство. Общие для страны правила по этим вопросам устанавливаются на федеральном уровне.',
+    'В совместном ведении Федерации и её субъектов находятся природопользование, охрана окружающей среды, общие вопросы образования, трудовое, семейное и земельное законодательство. Вне ведения Федерации и полномочий Федерации по вопросам совместного ведения субъекты обладают всей полнотой государственной власти.',
+    'Правила гражданско-правовой сделки с участком относятся к гражданскому законодательству. Вопрос охраны земель как природного ресурса относится к совместному ведению. Решает предмет регулирования.',
+    'Относить любую отрасль с федеральным кодексом к исключительному ведению РФ. Трудовой кодекс действует по всей стране, а трудовое законодательство отнесено к совместному ведению.', constitution('71–73, 76'));
+
+  right('Отрасли права, юридические факты и ответственность', [1, 14, 15, 16, 18, 22],
+    'Гражданское право регулирует, в частности, имущественные отношения юридически равных участников. Трудовое связывает работника и работодателя, семейное — супругов, родителей и детей по вопросам семейной жизни. Норма рассчитана на типовые ситуации, индивидуальный акт решает конкретное дело.',
+    'Юридический факт влечёт возникновение, изменение или прекращение правоотношения. Действия зависят от воли людей, события могут наступать независимо от неё. Вид ответственности определяй по основанию и мере. Возмещение договорных убытков относится к гражданско-правовой ответственности, выговор работнику — к дисциплинарной, наказание за преступление — к уголовной.',
+    'Ураган повредил застрахованный дом. Стихийное явление — событие. Направление страхователем заявления о выплате — действие. Правовые последствия зависят от условий договора.',
+    'Определять вид ответственности по слову «штраф» без контекста. Денежное взыскание встречается и в договорных отношениях, и в публичном праве.', civil('2, 8, 15, 330'), labour);
+
+  right('Правоспособность, дееспособность и сделки детей', [14, 15, 16, 18, 22],
+    'Гражданская правоспособность означает возможность иметь гражданские права и нести обязанности. Она возникает при рождении и прекращается со смертью. Дееспособность характеризует возможность своими действиями приобретать и осуществлять права, создавать и исполнять обязанности. По общему правилу полная дееспособность наступает в 18 лет.',
+    'Дети от 6 до 14 лет могут самостоятельно совершать мелкие бытовые сделки и распоряжаться в разрешённых пределах средствами, предоставленными законным представителем. В возрасте от 14 до 18 лет по общему правилу можно самостоятельно распоряжаться своим заработком и стипендией, осуществлять права автора. Для других сделок проверь предусмотренные законом исключения и необходимость письменного согласия.',
+    'Девятилетний ребёнок может быть собственником унаследованного дома. Принадлежность дома ребёнку сама по себе не даёт ему права самостоятельно продать дом.',
+    'Считать первую зарплату автоматическим основанием полной дееспособности. Для эмансипации предусмотрены отдельные условия и процедура.', civil('17, 21, 26–28'));
+
+  right('Собственность и очереди наследования', [1, 14, 15, 16, 22],
+    'Владение означает фактическое обладание вещью, пользование — извлечение из неё полезных свойств, распоряжение — определение юридической судьбы. Собственник может передать другому человеку возможность пользоваться вещью, сохранив право собственности.',
+    'Когда наследование идёт по закону, сначала определи отношение каждого лица именно к наследодателю. В первую очередь входят дети, супруг и родители. Ко второй относятся полнородные и неполнородные братья и сёстры, дедушки и бабушки с обеих сторон. Внуки и их потомки наследуют по праву представления при установленных законом условиях.',
+    'У умершего остались дочь, отец и брат. Завещания нет, дочь и отец приняли наследство, особых оснований нет. Дочь и отец наследуют в первой очереди. Брат принадлежит ко второй очереди и в данном случае доли не получает.',
+    'Ставить всех кровных родственников впереди супруга. При наследовании по закону супруг входит в первую очередь.', civil('209'), law('ГК РФ · ст. 1141–1143, 1146', 34154));
+
+  right('Супруги, личное имущество и брачный договор', [14, 15, 16, 22, 23],
+    'При законном режиме имущество, купленное во время брака на общие доходы, обычно является совместным независимо от того, на чьё имя оно оформлено. Ведение домашнего хозяйства и уход за детьми сохраняют право супруга на общее имущество. Добрачное имущество, наследство и подарки одному супругу по общему правилу принадлежат ему лично.',
+    'Брачный договор регулирует имущественные вопросы. Его заключают письменно и удостоверяют нотариально. Если договор заключён до регистрации брака, он вступает в силу в день регистрации. Выбор профессии, личное общение и права и обязанности в отношении детей таким договором регулировать нельзя.',
+    'Супруги могут установить раздельную собственность на будущие автомобили. Условие, обязывающее одного из них выбрать определённую профессию, выходит за допустимые пределы договора.',
+    'Делать вывод только по дате приобретения. Уточни источник средств, кому адресован подарок и действует ли брачный договор.', family);
+
+  right('Трудовой договор, испытание и взыскания', [12, 14, 15, 16, 22],
+    'По трудовому договору работник лично выполняет трудовую функцию и соблюдает внутренний распорядок. Работодатель предоставляет работу, обеспечивает надлежащие условия и своевременно выплачивает зарплату. Условие об испытании требует соглашения сторон. Для лиц моложе 18 лет испытание при приёме на работу исключено.',
+    'Дисциплинарный проступок предполагает виновное нарушение трудовых обязанностей. Общий перечень взысканий включает замечание, выговор и увольнение по соответствующим основаниям. До взыскания работодатель должен затребовать письменное объяснение. За один проступок допускается одно дисциплинарное взыскание.',
+    'Работник без уважительной причины нарушил обязательную инструкцию. После соблюдения процедуры ему объявили выговор. Это дисциплинарная ответственность. Произвольный денежный штраф не входит в общий перечень таких взысканий.',
+    'Считать увольнение возможным за любое нарушение. Для него нужно предусмотренное законом основание.', labour);
+
+  response('Как извлечь ответ из текста и решить задачу по ситуации', [17, 18, 19, 20, 22],
+    'Раздели задание на вопросы и отметь требуемое число элементов в каждом. В №17 найди для каждого ответа опору в тексте. Можно процитировать нужный фрагмент или точно передать мысль своими словами. Сохрани условия и оговорки автора, особенно слова «иногда», «может», «только при».',
+    'В №22 отдели сведения из условия от того, что нужно добавить из курса. Для каждого вывода запиши факт, подходящий термин и объяснение выбора. Если требуется назвать ещё один признак, проверь, что он не повторяет уже приведённый.',
+    'В тексте сказано, что в засуху жители иногда ограничивают полив, чтобы сберечь запас воды. На вопрос о цели ответь «сберечь воду». На вопрос об условии ответь «во время засухи». Идея экономии расходов на полив автором не названа.',
+    'Заменять позицию автора правдоподобной догадкой или отвечать только на последний вопрос.', fipi);
+
+  response('Существенные признаки понятия и объяснение связи', [2, 8, 10, 14, 18, 22],
+    'Уточни, в каком смысле употреблено понятие. Подбери требуемое число разных существенных признаков. Проверь каждый на типичных представителях понятия. Если признак исчезает при замене одного случая другим, это может быть частная деталь.',
+    'Во второй части №18 свяжи указанные в вопросе явления. Опиши, какое изменение происходит и через какой механизм приводит к результату. Если задание отсылает к автору, возьми именно названную им идею и раскрой её с помощью знаний курса.',
+    'Для малой группы характерны небольшая численность, непосредственное общение и устойчивые связи между участниками. Частое общение позволяет сразу заметить нарушение принятых правил, поэтому группе легче контролировать их соблюдение.',
+    'Считать «мало людей» и «небольшое число участников» двумя признаками или повторять в ответе уже данный признак.', fipi);
+
+  response('Пример показывает случай, аргумент объясняет закономерность', [18, 19, 20, 22, 25],
+    'В №19 назови требуемый вид или функцию и покажи их в действии. Укажи участника, его поступок и деталь, по которой узнаётся понятие. Соблюдай указанный порядок. Если нужны факты из жизни России или конкретные организации, проверь, соответствует ли пример этому ограничению.',
+    'В №20 строй отдельное рассуждение для каждого довода. Объясни, откуда возникает эффект и как он подтверждает тезис. Сравни причинные связи в своих ответах. Если меняются только имена, новый довод ещё не получился.',
+    'Пример передачи опыта — мастер показал стажёру способ экономной раскройки ткани, и тот сократил обрезки. Аргумент в пользу наставничества — своевременная обратная связь позволяет быстрее обнаружить ошибку, поэтому новичок реже закрепляет неверный навык.',
+    'Ограничиваться словами «мастер обучил ученика» там, где нужно раскрыть конкретный способ или результат обучения.', fipi);
+
+  response('Сложный план. Как проверить каждый уровень', [24, 25],
+    'Выдели ключевое слово темы и уточняющую часть. Для №24 нужны как минимум три непосредственно раскрывающих тему пункта, каждый с содержательными подпунктами. В каждом детализированном пункте дай не менее трёх подпунктов. Два допустимы, когда наука предусматривает только два элемента именно в этом делении.',
+    'Сформулируй каждый заголовок так, чтобы подпункты отвечали на один вопрос. Внутри классификации сохраняй одно основание. Проверь и дополнительные пункты на точность, полноту и связь с темой. Пустые вводные пункты не помогают раскрыть содержание.',
+    'Фрагмент плана «Безработица». Пункт «Виды по причинам возникновения» можно раскрыть через фрикционную, структурную и циклическую безработицу. Отдельно раскрой последствия безработицы и меры содействия занятости.',
+    'Ставить «переподготовку» в один ряд с видами безработицы. Она относится к мерам поддержки занятости.', fipi);
+
+  response('Обоснование, перечень и три адресных примера', [19, 20, 24, 25],
+    'В №25 пронумеруй три части. Для обоснования сформулируй исходное положение, раскрой механизм и выведи следствие в нескольких связанных распространённых предложениях. Во второй части перечисли ровно те элементы, о которых спрашивают.',
+    'В третьей части вернись к каждому названному элементу в том же порядке и приведи развёрнутый пример. Если условие требует разных функций, проверь отдельно и объекты, и функции. Когда нужны реальные факты, используй проверяемые сведения. Ответ на №25 можно составить независимо от готовности плана.',
+    'Для тезиса о ценности семейного воспитания объясни, как регулярное наблюдение за близкими помогает усвоить нормы. Если среди способов воспитания назван личный пример, покажи, как родители каждый день сортируют отходы и ребёнок перенимает эту привычку.',
+    'В перечне назвать способы воспитания, а в примерах перейти к функциям семьи. Сверяй каждую пару с вопросом.', fipi);
+
+  const tool = (id, title, description, nums, items) => tools.push({ id, title, description, nums, items });
+  const choice = (prompt, options, answer, explain) => ({ kind: 'choice', prompt, options, answer, explain });
+  const match = (prompt, pairs, explain) => ({ kind: 'match', prompt, pairs, explain });
+  const write = (prompt, fields, sample, checks, explain) => ({ kind: 'write', prompt, fields, sample, checks, explain });
+
+  tool('social-terms', 'Карточки понятий', 'Сформулируй определение своими словами, затем сравни его с ответом и назови собственный пример.',
+    [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 14, 15, 16, 18, 22, 24], [
+      ['Индивид', 'Отдельный представитель человеческого рода.', 'Новорождённый уже является индивидом.'],
+      ['Личность', 'Человек как носитель социально значимых качеств, формирующихся в деятельности и общении.', 'Ответственность за порученное дело проявляется в совместной работе.'],
+      ['Мировоззрение', 'Система взглядов на мир и место человека в нём, ценностей и убеждений.', 'Убеждение в ценности природы влияет на выбор профессии эколога.'],
+      ['Мотив', 'Побуждение к деятельности, связанное с потребностями и интересами.', 'Желание общаться с родными побудило изучать их язык.'],
+      ['Цель деятельности', 'Осознанный образ желаемого результата.', 'К осени самостоятельно прочитать первую книгу на новом языке.'],
+      ['Восприятие', 'Целостный чувственный образ предмета при его непосредственном воздействии на органы чувств.', 'Пассажир видит приближающийся трамвай.'],
+      ['Представление', 'Чувственный образ предмета без его непосредственного воздействия в данный момент.', 'Дома пассажир мысленно воспроизвёл облик трамвая.'],
+      ['Суждение', 'Форма мышления, в которой что-либо утверждают или отрицают.', '«У этого здания нет балконов» — отрицательное суждение.'],
+      ['Гипотеза', 'Обоснованное предположение, нуждающееся в проверке.', 'Исследователь допускает, что на посещаемость влияет время начала занятий.'],
+      ['Эксперимент', 'Метод исследования, при котором специально изменяют условия и наблюдают последствия.', 'В двух сопоставимых группах меняют только способ подачи материала.'],
+      ['Социальный институт', 'Устойчивая форма организации совместной деятельности, удовлетворяющая значимую потребность общества с помощью норм и ролей.', 'Образование организует передачу знаний между поколениями.'],
+      ['Глобализация', 'Усиление взаимосвязи и взаимозависимости обществ и стран.', 'Детали одной машины производят предприятия нескольких континентов.'],
+      ['Альтернативная стоимость', 'Ценность лучшей из возможностей, от которой отказались ради выбора.', 'Вместо оплачиваемой смены студент посетил бесплатную лекцию и упустил заработок.'],
+      ['Производительность труда', 'Объём выпуска на единицу затрат труда.', 'За 6 человеко-часов собрано 30 коробок, то есть 5 на человеко-час.'],
+      ['Выручка', 'Денежное выражение объёма продаж за период.', 'За 12 билетов по 400 рублей театр получил 4800 рублей.'],
+      ['Переменные издержки', 'Расходы, величина которых зависит от объёма выпуска.', 'На каждую дополнительную свечу требуется ещё одна порция воска.'],
+      ['Спрос', 'Зависимость между ценой и количеством товара, которое покупатели готовы и способны приобрести за период при прочих равных условиях.', 'Таблица показывает, сколько билетов купили бы по каждой из пяти цен.'],
+      ['Предложение', 'Зависимость между ценой и количеством товара, которое продавцы готовы и способны продать за период при прочих равных условиях.', 'Фермеры сообщают возможный объём поставок при каждой закупочной цене.'],
+      ['Равновесная цена', 'Цена, при которой величина спроса равна величине предложения.', 'По 90 рублей готовы купить и продать ровно 600 порций.'],
+      ['Инфляция', 'Устойчивое повышение общего уровня цен в экономике.', 'При росте цен на потребительский набор на 6% его прежняя стоимость уже не покрывает покупку.'],
+      ['Дефицит бюджета', 'Превышение расходов бюджета над доходами за период.', 'Доходы составили 80 тысяч рублей, расходы — 86 тысяч. Дефицит равен 6 тысячам.'],
+      ['Общественное благо', 'В чистом виде благо, доступ к которому трудно ограничить и потребление которого одним человеком не уменьшает возможностей других.', 'Свет уличного фонаря одновременно помогает всем прохожим.'],
+      ['Структурная безработица', 'Безработица из-за несоответствия структуры предложения труда потребностям работодателей.', 'Новые станки требуют навыков программирования, которых пока нет у части рабочих.'],
+      ['Социальный статус', 'Положение человека в обществе или группе, связанное с правами и обязанностями.', 'Капитан команды занимает определённое место в её структуре.'],
+      ['Социальная роль', 'Ожидаемое поведение человека, занимающего определённый статус.', 'От капитана ждут координации действий игроков.'],
+      ['Социализация', 'Процесс усвоения и воспроизводства социального опыта, норм и ценностей.', 'Первоклассник учится соблюдать правила обсуждения в классе.'],
+      ['Социальная стратификация', 'Деление общества на иерархически расположенные слои.', 'Исследователь выделяет группы по уровню дохода и объёму власти.'],
+      ['Социальная мобильность', 'Изменение положения человека или группы в социальной структуре.', 'Механик стал начальником ремонтной службы.'],
+      ['Социальная санкция', 'Реакция группы или общества на соблюдение либо нарушение норм.', 'Соседи поблагодарили жильца за помощь.'],
+      ['Компромисс', 'Способ урегулирования разногласий через взаимные уступки.', 'Обе стороны сократили запрошенное время пользования площадкой.'],
+      ['Референтная группа', 'Группа, на нормы и оценки которой человек ориентируется.', 'Начинающий журналист следует стандартам сообщества опытных репортёров.'],
+      ['Суверенитет государства', 'Верховенство государственной власти внутри страны и независимость во внешних отношениях.', 'Страна самостоятельно определяет внешнеполитический курс.'],
+      ['Легитимность власти', 'Признание населением права власти принимать обязательные решения.', 'Граждане признают право избранного органа решать общие вопросы, даже споря с отдельными мерами.'],
+      ['Политический режим', 'Совокупность способов и методов осуществления политической власти.', 'Реальная конкуренция и защита прав оппозиции характеризуют демократический режим.'],
+      ['Федерация', 'Форма государственного устройства, при которой компетенция разделена между федеральным уровнем и субъектами государства.', 'Основной закон закрепляет собственные полномочия регионов.'],
+      ['Политическая партия', 'Организация, выражающая интересы социальных групп и стремящаяся участвовать в осуществлении политической власти.', 'Объединение выдвигает кандидатов, чтобы провести свою программу через парламент.'],
+      ['Референдум', 'Прямое голосование граждан по важному вопросу общественной или государственной жизни.', 'Гражданам предложено утвердить проект основного закона прямым голосованием.'],
+      ['Абсентеизм', 'Уклонение от политического участия, в частности от голосования на выборах.', 'Избиратель принципиально игнорирует выборы, считая свой голос бесполезным.'],
+      ['Правовая норма', 'Формально определённое общеобязательное правило поведения, установленное или признанное и обеспеченное государством.', 'Обязанность платить законно установленные налоги закреплена Конституцией РФ.'],
+      ['Юридический факт', 'Жизненное обстоятельство, с которым право связывает юридические последствия.', 'Рождение ребёнка влечёт возникновение его правоспособности.'],
+      ['Правоспособность гражданина', 'Способность иметь гражданские права и нести обязанности.', 'Младенец может стать наследником.'],
+      ['Гражданская дееспособность', 'Способность своими действиями приобретать и осуществлять гражданские права, создавать и исполнять обязанности.', 'Совершеннолетний дееспособный гражданин самостоятельно заключает договор аренды.'],
+      ['Пользование вещью', 'Извлечение полезных свойств вещи.', 'Владелица сшила платье на своей машинке.'],
+      ['Распоряжение вещью', 'Определение юридической судьбы вещи.', 'Собственница подарила машинку театру.'],
+      ['Брачный договор', 'Соглашение супругов или лиц, вступающих в брак, об имущественных правах и обязанностях в браке или при его расторжении.', 'Супруги нотариально удостоверили договор о раздельной собственности на новое оборудование.'],
+      ['Дисциплинарный проступок', 'Виновное неисполнение или ненадлежащее исполнение работником трудовых обязанностей.', 'Сотрудник без уважительной причины опоздал к началу обязательной смены.']
+    ].map(([prompt, answer, explain]) => ({ kind: 'card', prompt, answer, explain })));
+
+  tool('social-pairs', 'Понятия и их признаки', 'Подбери к каждому понятию единственное подходящее описание.', [1, 3, 5, 6, 8, 10, 11, 14, 15, 18], [
+    match('Различи мыслительные операции.', [
+      ['Анализ', 'Мысленно разделить целое на составные части'],
+      ['Синтез', 'Соединить изученные части в единое целое'],
+      ['Абстрагирование', 'Отвлечься от несущественных в данной задаче свойств'],
+      ['Сравнение', 'Установить сходства и различия двух объектов']
+    ], 'Вопрос о том, из чего состоит явление, требует анализа. Вопрос о том, чем два явления похожи, требует сравнения.'),
+    match('Сопоставь производственный ресурс с видом дохода в учебной модели.', [
+      ['Земля', 'Рента'], ['Труд', 'Заработная плата'], ['Капитал', 'Процент'], ['Предпринимательские способности', 'Прибыль']
+    ], 'Различай плату владельцу ресурса и доход организатора производства, который принимает на себя риск.'),
+    match('Разбери денежные операции по ведущей функции денег.', [
+      ['Мера стоимости', 'На сайте указали цену экскурсии'], ['Средство обращения', 'Турист сразу обменял деньги на сувенир'],
+      ['Средство платежа', 'Фирма погасила долг за прошлый месяц'], ['Средство накопления', 'Семья откладывает деньги на поездку']
+    ], 'Сопоставь моменты получения товара и оплаты. При погашении ранее возникшего долга они разделены во времени.'),
+    match('Определи функцию семьи по описанному действию.', [
+      ['Воспитательная', 'Ребёнка учат уважительно вести спор'], ['Хозяйственно-бытовая', 'Родные распределяют уборку и закупки'],
+      ['Эмоциональная', 'Близкие утешают после неудачи'], ['Репродуктивная', 'В семье рождаются дети']
+    ], 'Одно событие может затрагивать разные функции. Здесь для каждого дано одно прямое проявление.'),
+    match('Определи элемент политической системы.', [
+      ['Институциональный', 'Парламент и партии'], ['Нормативный', 'Правила проведения выборов'],
+      ['Коммуникативный', 'Переговоры между фракциями'], ['Культурный', 'Политические ценности избирателей']
+    ], 'Отделяй участников от правил, взаимодействия и убеждений.'),
+    match('Какая отрасль права регулирует указанный вопрос?', [
+      ['Семейное', 'Обязанности родителей по воспитанию детей'], ['Гражданское', 'Аренда музыкального инструмента'],
+      ['Трудовое', 'Предоставление ежегодного отпуска работнику'], ['Конституционное', 'Состав палат Федерального Собрания РФ']
+    ], 'Ищи содержание отношения. Участие родственников в купле-продаже само по себе не делает её предметом семейного права.')
+  ]);
+
+  tool('social-close', 'Похожие термины', 'Выбери точное понятие и проверь, какой признак отличает его от соседнего.', [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 14, 15, 18, 21], [
+    choice('Закрыв глаза, художница мысленно видит прочитанное утром письмо. Какая форма познания описана?', ['Восприятие', 'Представление', 'Понятие'], 1, 'Образ конкретного письма сохраняется без непосредственного зрительного контакта.'),
+    choice('В расписание инженерного отделения включили новый курс этики. Какая тенденция видна непосредственно?', ['Гуманитаризация', 'Гуманизация', 'Интернационализация'], 0, 'Увеличилась доля гуманитарных дисциплин. Для гуманизации ищи внимание к потребностям и достоинству ученика.'),
+    choice('После снижения цены самого абонемента при прочих равных покупатели приобрели больше абонементов. Что изменилось?', ['Спрос сдвинулся вправо', 'Предложение сдвинулось влево', 'Величина спроса выросла'], 2, 'Изменилась собственная цена услуги. Это движение по заданной кривой спроса.'),
+    choice('В отчёте указана стоимость накопленных активов семьи за вычетом долгов на 1 мая. Что измерили?', ['Месячный доход', 'Чистое богатство', 'Расходы'], 1, 'Богатство можно оценить на дату. Доход и расходы описывают потоки за период.'),
+    choice('Доля ответивших «да» изменилась с 20% до 30%. На сколько процентов относительно прежней доли она выросла?', ['На 50%', 'На 10%', 'На 30%'], 0, 'Прирост в 10 процентных пунктов делим на исходные 20 и умножаем на 100%. Получаем 50%.'),
+    choice('Граждане считают право правительства принимать решения обоснованным. Какой признак власти выражен?', ['Легальность', 'Суверенитет', 'Легитимность'], 2, 'Описано признание права властвовать. Для вывода о легальности нужно проверить соблюдение правовых норм.'),
+    choice('Право ребёнка иметь имущество существует и до того, как он научится подписывать договоры. О чём речь?', ['О полной дееспособности', 'О правоспособности'], 1, 'Наличие права и возможность самостоятельно совершить сделку различаются.'),
+    choice('Собственник решил передать коллекцию в дар музею и подписал договор дарения. Какое правомочие проявилось?', ['Распоряжение', 'Пользование', 'Владение'], 0, 'Даритель определил юридическую судьбу коллекции.')
+  ]);
+
+  tool('social-cases', 'Жизненные ситуации', 'Найди в условии решающую деталь. Для правовых ситуаций применяй нормы РФ.', [3, 4, 5, 6, 7, 8, 9, 11, 14, 15, 16, 20, 21, 22], [
+    choice('Психолог разделил добровольцев случайным образом на две группы и изменил только время перерыва. Затем сравнил число ошибок. Каков основной метод?', ['Опрос', 'Изучение документов', 'Эксперимент'], 2, 'Исследователь сам изменил одно условие и сравнил последствия.'),
+    choice('На изготовление 60 кресел ушло 12 часов труда, после обучения на 80 кресел — 16 часов. Как изменилась производительность?', ['Не изменилась', 'Выросла на треть', 'Уменьшилась на четверть'], 0, 'В обоих случаях выпуск равен пяти креслам за час труда. Рост общего выпуска связан с увеличением затрат труда.'),
+    choice('Апельсиновый и яблочный соки для покупателей взаимозаменяемы. Апельсиновый подорожал. Что произойдёт на рынке яблочного при прочих равных?', ['Спрос снизится', 'Спрос вырастет', 'Предложение уменьшится'], 1, 'Часть покупателей выберет заменитель. При прежней цене яблочного сока его готовы покупать в большем количестве.'),
+    choice('Соседи публично осудили привычку жильца оставлять мусор у лифта. Какую санкцию они применили?', ['Формальную отрицательную', 'Неформальную положительную', 'Неформальную отрицательную'], 2, 'Порицание выражает неодобрение и исходит от соседей вне процедуры официального взыскания.'),
+    choice('В опросе разрешили до трёх ответов. Книги выбрали 65%, фильмы — 55%. Какой вывод обязательно верен при точных долях?', ['Хотя бы 20% выбрали оба варианта', 'Ровно 20% выбрали оба варианта', 'Никто не выбрал оба варианта'], 0, 'Если сложить доли, получится 120%. Даже при охвате всех опрошенных пересечение составляет не менее 20%. Оно может быть больше.'),
+    choice('В стране 60 депутатов избрали по округам по правилу относительного большинства, 40 мест распределили пропорционально голосам за списки. Какая это система?', ['Пропорциональная', 'Смешанная', 'Мажоритарная'], 1, 'В одном представительном органе сочетаются два способа получения мандатов.'),
+    choice('Жена получила во время брака скрипку по наследству. Брачного договора и существенных вложений в скрипку не было. Кому она принадлежит?', ['Обоим супругам поровну', 'Тому, кто на ней играет', 'Жене лично'], 2, 'По статье 36 СК РФ имущество, полученное одним супругом по наследству, по общему правилу является его собственностью.'),
+    choice('Семнадцатилетнего работника законно принимают в редакцию. Стороны готовы установить испытание на неделю. Допустимо ли это?', ['Нет, испытание исключено в силу возраста', 'Да, при согласии работника', 'Да, если срок меньше месяца'], 0, 'Статья 70 ТК РФ исключает испытание для лиц моложе 18 лет. Согласие и короткий срок этого не меняют.'),
+    choice('Пятнадцатилетний автор получил стипендию. Ограничений по решению суда нет. Может ли он самостоятельно потратить её на набор кистей?', ['Только с разрешения школы', 'Да, он вправе распорядиться стипендией', 'Только после эмансипации'], 1, 'По статье 26 ГК РФ несовершеннолетний в возрасте от 14 до 18 лет по общему правилу сам распоряжается стипендией.')
+  ]);
+
+  const bodies = ['Президент РФ', 'Государственная Дума', 'Совет Федерации', 'Правительство РФ'];
+  const power = (prompt, answer, explain) => choice(prompt, [...bodies], answer, explain);
+  tool('social-powers', 'Полномочия органов власти РФ', 'Выдели глагол в вопросе. Различай участника решения, этап процедуры и уровень ведения.', [10, 11, 12, 13, 14, 23], [
+    power('Кто назначает выборы Президента РФ?', 2, 'Статья 102 Конституции РФ относит это решение к ведению Совета Федерации.'),
+    power('Кто назначает выборы Государственной Думы?', 0, 'По статье 84 Конституции РФ выборы нижней палаты назначает Президент РФ.'),
+    power('Кто утверждает представленную Президентом кандидатуру Председателя Правительства РФ?', 1, 'Государственная Дума утверждает кандидатуру. Полномочие закреплено в статье 103 Конституции РФ.'),
+    power('Кто назначает Председателя Правительства РФ после утверждения его кандидатуры Думой?', 0, 'Статья 83 Конституции РФ закрепляет назначение за Президентом.'),
+    power('Кто обеспечивает исполнение федерального бюджета и представляет Думе отчёт о его исполнении?', 3, 'Обе задачи закреплены за Правительством в статье 114 Конституции РФ.'),
+    power('Кто объявляет амнистию?', 1, 'Амнистию объявляет Государственная Дума по статье 103 Конституции РФ. Помилование осуществляет Президент по статье 89.'),
+    power('Кто утверждает указ Президента РФ о введении чрезвычайного положения?', 2, 'Указ издаёт Президент, утверждает Совет Федерации по статье 102 Конституции РФ.'),
+    power('Кто осуществляет управление федеральной собственностью?', 3, 'Полномочие Правительства РФ прямо предусмотрено статьёй 114 Конституции РФ.'),
+    choice('Какой из вопросов находится в совместном ведении Российской Федерации и её субъектов?', ['Денежная эмиссия', 'Семейное законодательство', 'Гражданское законодательство'], 1, 'Семейное законодательство указано в статье 72 Конституции РФ. Два других вопроса входят в статью 71.'),
+    match('Свяжи каждое действие с его участником.', [
+      ['Разработка федерального бюджета', 'Правительство РФ'], ['Принятие федерального закона', 'Государственная Дума'],
+      ['Обязательное рассмотрение принятого закона о федеральном бюджете во второй палате', 'Совет Федерации'],
+      ['Подписание и обнародование федерального закона', 'Президент РФ'], ['Разрешение дела о соответствии федерального закона Конституции РФ', 'Конституционный Суд РФ']
+    ], 'Различай подготовку бюджета, законодательную процедуру и конституционный контроль. Сверь статьи 84, 105, 106, 114, 125 Конституции РФ.')
+  ]);
+
+  const plan = (theme, fields, sample, check, explain) => write(
+    'Составь сложный план по теме «' + theme + '». В каждом поле запиши заголовок пункта и подпункты. Подсказки задают один из возможных путей.',
+    fields, sample, ['Даны три разных содержательных пункта по теме.', 'В каждом пункте есть не менее трёх подпунктов либо исчерпывающее деление на два.', check], explain);
+  tool('social-plan', 'Конструктор сложного плана', 'Раскрой три стороны темы. Заполни пункты своими словами и сверь их с одним из возможных планов.', [24], [
+    plan('Научное познание', ['Отличительные черты', 'Получение данных', 'Работа с теорией'], [
+      '1. Особенности научного познания\nа) системность знаний\nб) стремление к объективности\nв) обоснованность выводов',
+      '2. Эмпирические методы\nа) наблюдение\nб) измерение\nв) эксперимент',
+      '3. Методы теоретического познания\nа) идеализация\nб) формализация\nв) аксиоматический метод'
+    ], 'Методы получения данных отделены от способов теоретического построения знания.', 'Гипотеза и теория — формы научного знания. Для них можно добавить самостоятельный пункт.'),
+    plan('Рынок труда и безработица', ['Спрос на труд', 'Причины безработицы', 'Содействие занятости'], [
+      '1. Факторы спроса на труд\nа) спрос на продукцию предприятия\nб) применяемая технология\nв) число работодателей',
+      '2. Виды безработицы по причинам\nа) фрикционная\nб) структурная\nв) циклическая',
+      '3. Меры содействия занятости\nа) организация переподготовки\nб) помощь в поиске вакансий\nв) поддержка создания рабочих мест'
+    ], 'В плане раскрыты и спрос на труд, и безработица.', 'Содержание первой части темы легко потерять, если сразу перейти к последствиям безработицы.'),
+    plan('Социальная стратификация и мобильность', ['Основания деления общества', 'Направления перемещений', 'Пути изменения положения'], [
+      '1. Критерии стратификации\nа) доход\nб) образование\nв) власть\nг) престиж',
+      '2. Виды мобильности по изменению уровня статуса\nа) горизонтальная\nб) вертикальная',
+      '3. Каналы социальной мобильности\nа) образование\nб) армия\nв) политические организации'
+    ], 'Указано основание деления мобильности, её виды не смешаны с каналами.', 'Во втором пункте возможны два вида. Восходящая и нисходящая — разновидности вертикальной мобильности.'),
+    plan('Семья как социальный институт', ['Что делает семья', 'Состав семьи', 'Способы воспитания'], [
+      '1. Функции семьи\nа) репродуктивная\nб) хозяйственно-бытовая\nв) эмоциональная\nг) воспитательная',
+      '2. Типы семей по родственной структуре\nа) нуклеарная\nб) расширенная',
+      '3. Способы семейного воспитания\nа) личный пример\nб) убеждение\nв) поощрение'
+    ], 'В одном пункте классификация ведётся только по одному основанию.', 'Многодетность определяется числом детей. Смешивать её с делением на нуклеарные и расширенные семьи не следует.'),
+    plan('Демократические выборы', ['Принципы', 'Избирательные системы', 'Значение выборов'], [
+      '1. Принципы демократических выборов\nа) всеобщность избирательного права\nб) равенство избирательных прав\nв) тайное голосование\nг) добровольность участия',
+      '2. Основные типы избирательных систем\nа) мажоритарная\nб) пропорциональная\nв) смешанная',
+      '3. Функции выборов\nа) формирование выборных органов власти\nб) представительство интересов граждан\nв) оценка избирателями деятельности политиков'
+    ], 'Принципы участия отделены от способов распределения мандатов.', 'Тайна голосования защищает свободное волеизъявление и совместима с разными избирательными системами.')
+  ]);
+
+  tool('social-reason', 'Аргументация и примеры', 'Составь ответ по шагам и оцени его по критериям. Последнее упражнение объединяет три части №25.', [17, 18, 19, 20, 22, 23, 25], [
+    write('В заметке сказано, что ученики оставляют анонимные отзывы, а школьный совет раз в месяц публикует список принятых предложений. Извлеки два факта и объясни одно возможное следствие.',
+      ['Как собирают мнения?', 'Что и как часто публикуют?', 'Как публикация может повлиять на участие?'],
+      ['Ученики оставляют анонимные отзывы.', 'Каждый месяц совет публикует список принятых предложений.', 'Увидев своё предложение в списке, ученик убеждается, что совет учитывает отзывы. Поэтому он охотнее выскажется снова.'],
+      ['В первых двух ответах сохранены детали текста.', 'Следствие названо как возможное и дан механизм его возникновения.'], 'Первые два ответа извлекаются из заметки. В третьем требуется собственное объяснение.'),
+    write('Назови три существенные черты деятельности человека и объясни, зачем сопоставлять цель с результатом.',
+      ['Три разные черты', 'Связь цели, результата и последующих действий'],
+      ['Осознанная постановка цели, выбор средств её достижения, преобразование мира или самого человека.', 'Цель задаёт ориентир для оценки результата. Обнаружив расхождение, человек может изменить способ работы и приблизиться к желаемому итогу.'],
+      ['Черты не повторяют друг друга.', 'Объяснение показывает, как сравнение помогает скорректировать действия.'], 'Уточнение «занимает много времени» не выражает существенную черту любой деятельности.'),
+    write('Приведи три примера неценовой конкуренции на рынке ремонта техники. В каждом назови способ и покажи действие фирмы.',
+      ['Первый способ и пример', 'Второй способ и пример', 'Третий способ и пример'],
+      ['Удобство обслуживания. Мастерская открыла приёмные пункты в спальных районах, чтобы клиентам было ближе ехать.', 'Скорость. Сервис организовал дежурные бригады и теперь приезжает в день обращения.', 'Прозрачность работы. Мастерская запустила личный кабинет, где заказчик видит этапы ремонта и фотографии заменённых деталей.'],
+      ['Способы различаются по существу.', 'В каждом примере есть фирма и конкретное действие.', 'Привлечение клиентов не сводится к снижению цены.'], 'Скидка и сниженный тариф показывают ценовую конкуренцию.'),
+    write('Сформулируй три самостоятельных довода о том, как конкуренция может приносить пользу потребителям.',
+      ['Влияние на цены', 'Влияние на качество', 'Влияние на разнообразие'],
+      ['Если покупатель легко переходит к сопернику, повышение цены грозит потерей клиентов. Это сдерживает рост цен.', 'Плохие отзывы заставляют покупателей менять поставщика. Чтобы удержать их, фирма усиливает контроль качества.', 'В поиске свободной части рынка производители разрабатывают товары для разных запросов. У потребителя расширяется выбор.'],
+      ['Каждый довод содержит причинную связь.', 'Показаны три разных результата для потребителя.', 'Нет обещания, что эффект наступит при любых условиях.'], 'Проверь, можно ли к каждому тезису задать вопрос «почему» и найти ответ в том же доводе.'),
+    write('Опираясь на Конституцию РФ, приведи три подтверждения светского характера российского государства. Каждое оформи отдельным предложением.',
+      ['Статус религии', 'Отношения с государством', 'Положение объединений перед законом'],
+      ['В России нельзя установить государственную или обязательную религию.', 'Религиозные объединения отделены от государства.', 'Все религиозные объединения имеют равное положение перед законом.'],
+      ['Каждое положение отражает самостоятельную сторону статьи 14.', 'Светский характер государства не истолкован как запрет религии.'], 'Смысл нормы можно передать своими словами. Ссылка только на номер статьи не раскрывает её содержание.'),
+    write('Обоснуй значение социализации для совместной жизни людей. Назови трёх агентов социализации и покажи на примере каждого, как человек усваивает разные нормы.',
+      ['Обоснование в нескольких предложениях', 'Три агента', 'Пример для первого агента', 'Пример для второго агента', 'Пример для третьего агента'],
+      ['В ходе социализации люди усваивают общие правила поведения. Зная эти правила, участники взаимодействия могут предвидеть действия друг друга. Это облегчает координацию и помогает предупреждать конфликты.', 'Родители, учитель, сверстники.', 'Родители приучили дочь спрашивать разрешения, прежде чем брать чужие вещи. Теперь она так поступает и в гостях.', 'Учитель показал, как указывать автора заимствованного текста. Ученик стал отмечать источники в докладах.', 'Товарищи по команде объяснили новичку, почему важно предупреждать об отсутствии. Теперь он заранее сообщает о пропуске тренировки.'],
+      ['Обоснование связывает общие нормы с совместной деятельностью.', 'Названы три разных агента.', 'У каждого агента свой пример, в котором видно усвоение нормы.'], 'Сверь перечень и три эпизода по порядку. В каждом должно быть видно, кто чему научился.')
+  ]);
+
+  window.LABS = window.LABS || {};
+  window.LABS.social = { articles, tools };
+})();
+
+;
+// Авторская мастерская. Для занятия достаточно данных в этом файле.
+(() => {
+  'use strict';
+  const exam = {title: 'ФИПИ · Демоверсия и критерии ЕГЭ-2027', url: 'https://fipi.ru/ege/demoversii-specifikacii-kodifikatory'};
+  const guides = [
+    ['Фонетика', 'fonetika'], ['Лексика и фразеология', 'leksika-i-frazeologija'],
+    ['Морфология', 'grammatika-morfologija'], ['Синтаксис', 'grammatika-sintaksis'],
+    ['Орфография', 'orfografija'], ['Пунктуация', 'punktuacija'],
+    ['Выразительность речи', 'vyrazitelnost-russkoj-rechi'], ['Речь', 'rech']
+  ].map(([name, slug], i) => ({
+    title: 'ФИПИ · ' + name + ' (2026)',
+    url: 'https://doc.fipi.ru/navigator-podgotovki/navigator-ege/2026/ru-' + (i + 1) + '-' + slug + '.pdf'
+  }));
+  const articles = [];
+  function article(section, nums, title, first, second, example, pitfall, guide) {
+    articles.push({title, section, nums, body: first + '\n\n' + second, example, pitfall,
+      sources: [guide ? guides[guide - 1] : exam]});
+  }
+  article('Работа с текстом', [1, 26], 'Как связать два предложения',
+    'Сначала прочитай фразу без пропуска и определи отношение к соседней мысли. Причину можно передать союзом «потому что», цель — «чтобы», уступку — «хотя». Сверь часть речи и число слов с условием. Если нужен союз, вводное слово даже с близким значением не подойдёт.',
+    'При поиске связи с предыдущим предложением проведи стрелку от каждого указанного средства к его опоре. Личное местоимение заменяет названный предмет. Лексический повтор воспроизводит слово, а разные его формы отличаются грамматическими признаками.',
+    '«Из гавани вышел катер. Но он вскоре вернулся». Союз «но» выражает противопоставление, а «он» отсылает к слову «катер». Оба средства работают на границе предложений.',
+    'Местоимение может отсылать к существительному внутри той же фразы. Тогда оно не доказывает связь с предыдущей.', 8);
+  article('Лексика', [2, 25], 'Значение слова и границы выражения',
+    'Для многозначного слова найди главное или зависимое слово в предложении. Подставь толкование целиком и проверь, сохраняются ли предмет речи, действие и оттенок значения. Обрати внимание на словарные пометы «переносное», «разговорное», «специальное».',
+    'Если требуется найти синонимы или антонимы, сравни их именно в данном отрывке. У фразеологизма проверь устойчивость состава и общее значение. Выпиши выражение в тех границах и форме, которых требует условие.',
+    '«Лодку унесло течением». Слово «течение» обозначает движение воды. В предложении «Он привык плыть по течению и никогда не спорил с большинством» всё выражение «плыть по течению» означает пассивно подчиняться обстоятельствам.',
+    'Одного совпадения со словарём мало. В сочетании «тонкий слух» слово «тонкий» указывает на способность различать звуки, а не на малую толщину.', 2);
+  article('Работа с текстом', [3], 'Стиль через цель и адресата',
+    'Спроси, кто говорит, с кем и зачем. Исследователь объясняет закономерность, учреждение устанавливает порядок, публицист убеждает читателя. Художественный рассказ создаёт образ и передаёт переживание. Разговорная речь тесно связана с ситуацией общения.',
+    'Подбери два признака в разных частях текста. В научном изложении ищи определения и логические переходы, в деловом — стандартные обороты и точные предписания, в публицистическом — оценку и обращение к читателю. Проверь каждую часть утверждения, включая приведённый в нём пример.',
+    '«При нагревании объём образца увеличился. Это явление называют тепловым расширением». Наблюдение ведёт к введению термина. Так строится учебное объяснение.',
+    'Вопрос в начале статьи может вводить объяснение. Сам по себе вопросительный знак не доказывает, что автор призывает читателя к действию.', 8);
+  article('Орфоэпия', [4], 'Ударение в разных формах слова',
+    'Назови форму вслух вместе с короткой фразой. Запоминай группы с неподвижным ударением и отдельно пары, в которых ударение переходит на другой слог. В словах с разными значениями помогает контекст.',
+    'Существительные удобно повторять в нескольких падежах. У глаголов сопоставь прошедшее время мужского и женского рода, затем проверь причастие. Заноси в карточку именно ту форму, на которой ошибся.',
+    '«Поезд при́был, электричка прибыла́, гости при́были». В другой группе ударение сохраняется на корне, например «кла́л, кла́ла».',
+    'Не переноси ударение на последнее «а» во всех глаголах женского рода. Для проверки конкретной формы используй орфоэпический словарь.', 1);
+  article('Лексика', [5], 'Паронимы и подсказки в контексте',
+    'Сначала объясни пропущенное слово без однокоренных слов. Подумай, какой признак нужен по смыслу. Это может быть материал предмета, свойство почвы, назначение документа или качество человека.',
+    'Подставь каждого кандидата в сочетание с зависимыми словами. Проверь управление и согласование. Если требуется исправить ошибку, запиши замену в нужном числе, роде и падеже.',
+    '«В мастерской лежал глиняный свисток». Его слепили из глины. «Тропа шла по глинистому берегу». В почве много глины.',
+    'У паронимов могут быть общие сочетания. Когда оба слова кажутся возможными, ищи конкретную деталь, которая исключает один смысл.', 2);
+  article('Лексика', [6, 27], 'Как исправить речевую ошибку',
+    'Перефразируй ключевое слово. Если его значение уже содержит смысл соседнего слова, проверь, можно ли убрать повтор без потери информации. Так находят плеоназм. Повтор однокоренных слов без смысловой задачи называют тавтологией.',
+    'При нарушении сочетаемости восстанови привычные сочетания. Например, меры принимают, а усилия прилагают. Загляни в условие и выполни нужное действие — исключи лишнее слово либо замени неверное.',
+    '«Это был его первый дебют в кино». Слово «дебют» уже означает первое выступление, поэтому «первый» здесь лишнее. В сочетании «повысить кругозор» глагол меняем на «расширить».',
+    'Не вычёркивай любой повтор. В призыве «Ждите нас, ждите!» повтор усиливает просьбу и выполняет художественную задачу.', 2);
+  article('Грамматика', [7], 'Формы слов и числительные',
+    'Определи часть речи и вопрос от главного слова. У количественного составного числительного склоняй все части, у составного порядкового — последнюю. У слов «оба» и «обе» сверяй род существительного.',
+    'Для сравнения выбери одну форму — «быстрее» или «более быстро». Словарные формы существительных запоминай в сочетаниях с «пара», «много», «нет». Для глагола проверь, требуется ли просьба, приказ или сообщение о действии.',
+    '«К двумстам сорока пяти участникам» — изменились все части. «В двести сорок пятом ряду» — только последняя. «По обеим сторонам», но «по обоим берегам».',
+    'В сочетании «более точнее» два показателя сравнения. Исправь на «точнее» или «более точно», сохраняя нужную часть речи.', 3);
+  article('Грамматика', [8, 27], 'Как найти нарушенную связь в предложении',
+    'Выпиши основу каждой части. Проверь, с каким подлежащим согласовано каждое сказуемое. Затем задай от глаголов вопросы к дополнениям. Общий зависимый оборот допустим, когда оба глагола требуют одну и ту же форму.',
+    'Подчеркни определяемое слово у причастия и сравни род, число и падеж. У деепричастия назови исполнителя обоих действий. В косвенной речи проверь, с чьей точки зрения выбраны местоимения.',
+    '«Редактор интересуется рукописью и перечитывает её». Интересуется чем? Рукописью. Перечитывает что? Её. Один общий винительный падеж здесь не годится.',
+    'Не согласуй сказуемое с ближайшим словом автоматически. В предложении «Группа ребят вернулась» главное слово подлежащего — «группа».', 4);
+  article('Орфография', [9], 'Три способа проверить корень',
+    'Выдели корень и восстанови значение. Сначала исключи чередование. В корнях -бер- и -бир- выбор зависит от суффикса -а- после корня, в -лаг- и -лож- — от следующего согласного, в -мак- и -мок- — от смысла.',
+    'В проверяемом корне измени форму или найди родственное слово, где нужная гласная под ударением. Если проверка не получается и закономерного чередования нет, уточни написание по словарю.',
+    '«Примерять куртку» проверяем словом «ме́ра», «примирять соседей» — словом «мир». В паре «собирать — соберу» перед суффиксом -а- пишется и, без него — е.',
+    'Созвучие не гарантирует родства. Слово «мир» не объясняет написание «примерочной».', 5);
+  article('Орфография', [10], 'Приставка и начало корня',
+    'Отдели приставку от корня. В приставках без-/бес-, раз-/рас-, из-/ис- перед глухим согласным пиши с, перед звонким или гласным — з. Приставка с- остаётся без изменений. Для при- проверь приближение, присоединение, близость и неполноту действия. Для пре- проверь значения «очень» и «пере-».',
+    'После русской приставки на согласный начальное и корня обычно меняется на ы. Исключения включают приставки меж- и сверх-, а также слово «взимать». Перед е, ё, ю, я после приставки на согласный нужен разделительный ъ.',
+    '«Разыскать» образовано от «искать», а «сверхинтересный» сохраняет и. В слове «подъём» между приставкой под- и ё стоит ъ. В слове «вьюга» перед ю внутри корня пишется ь.',
+    'В слове «здесь» начальная з относится к корню. Правило о приставках на з и с к ней неприменимо.', 5);
+  article('Орфография', [11], 'Как восстановить гласную суффикса',
+    'Сначала выдели окончание и определи часть речи. В существительных с -ек- и -ик- проверь родительный падеж единственного числа. Если гласная исчезла, пиши е. Если сохранилась, пиши и.',
+    'Для глаголов на -овать, -евать, -ывать, -ивать построй форму «я» настоящего или простого будущего времени. Окончание слова на -ую или -юю указывает на -ова- или -ева-. Сочетания -ываю и -иваю сохраняют гласную суффикса.',
+    '«Замочек — замочка» и «ключик — ключика». «Я советую — советовать», «я рассматриваю — рассматривать».',
+    'Проверь вид глагола. Для «рассказывать» нужна форма «рассказываю». Форма «расскажу» образована от другого инфинитива.', 5);
+  article('Орфография', [12], 'Спряжение и суффиксы причастий',
+    'Если личное окончание безударное, восстанови инфинитив того же вида. Ко II спряжению относятся большинство глаголов на -ить, кроме «брить», «стелить» и ряда редких слов, а также «гнать», «держать», «дышать», «слышать», «смотреть», «видеть», «ненавидеть», «зависеть», «терпеть», «обидеть», «вертеть».',
+    'В I спряжении типичны -ешь, -ут/-ют, суффиксы -ущ-/-ющ-, -ем-. Во II — -ишь, -ат/-ят, -ащ-/-ящ-, -им-. У действительных причастий прошедшего времени перед -вш- сохраняй гласную основы инфинитива.',
+    '«Сеять — сеют — сеющий», «слышать — слышат — слышащий». У причастия «сеявший» перед -вш- пишем я по инфинитиву «сеять».',
+    'Ударное личное окончание само показывает спряжение. Проверка только по инфинитиву даст сбой в ряду «спать — спишь — спят».', 5);
+  article('Орфография', [13], 'Отрицание, усиление и новое качество',
+    'Различай отрицание с не и его усиление с ни. С глаголом не обычно пишется отдельно. Исключения включают слова, которые без не не употребляются, и глаголы с приставкой недо- в значении недостаточности действия.',
+    'С прилагательным проверь, утверждается ли новое качество или отрицается признак. Явное противопоставление с «а» требует раздельного написания. Краткое причастие с не пиши раздельно. У полного проверь противопоставление и зависимые слова.',
+    '«Некрупный шрифт» значит «мелкий». В сочетании «не крупный, а мелкий шрифт» один признак прямо отрицают. В предложении «Никто не пропустил ни строчки» отрицание относится к глаголу, ни его усиливает.',
+    'Не путай отрицание с уступкой. «Куда он только не ездил!» выражает восхищение, а «Куда бы он ни ездил, всюду вёл дневник» означает «везде».', 5);
+  article('Орфография', [14], 'Слитно, раздельно или через дефис',
+    'Проверь, можно ли задать вопрос к отдельному слову. «За то» указывает на предмет, а союз «зато» близок к «но». В сочетаниях «то же» и «так же» частица же часто опускается, а союзы «тоже» и «также» передают добавление.',
+    'Для дефиса определи способ образования. У наречий с по- и суффиксами -ому, -ему, -ски, -цки, -ьи обычно нужен дефис. Пиши через дефис неопределённые местоимения и наречия с -то, -либо, -нибудь.',
+    '«Мы пошли по новому мосту» — по какому мосту? «Мы взглянули на задачу по-новому» — как взглянули? В сочетании «кое с кем» предлог разделяет части местоимения.',
+    'Замена на союз должна сохранять смысл всей фразы. В предложении «Он сделал то же, что и вчера» речь идёт об одном и том же действии.', 5);
+  article('Орфография', [15], 'Одна Н или две',
+    'У прилагательного от существительного найди границу основы и суффикса. В -ан-, -ян-, -ин- обычно одна н. Запомни «стеклянный», «оловянный», «деревянный». В -енн-, -онн- и при встрече н основы с суффиксом -н- обычно пишутся две н.',
+    'В полной форме от глагола проверь вид, приставку, кроме не-, зависимые слова и суффиксы -ова-/-ева-. Например, зависимое слово со значением способа приготовления помогает распознать причастие. В кратком страдательном причастии всегда одна н.',
+    '«Жареные грибы» обозначают вид блюда. В сочетании «жаренные на масле грибы» указано, как их готовили. «Грибы пожарены» — краткое причастие.',
+    'У краткого прилагательного женского рода число н сохраняется. «Девочка воспитанна» описывает качество, а «Девочка воспитана бабушкой» сообщает о действии.', 5);
+  article('Пунктуация', [16, 21], 'Что соединяет союз «и»',
+    'Сначала найди грамматические основы. При общем подлежащем одиночный союз и между двумя однородными сказуемыми обычно не требует запятой. В перечислении с повторяющимся союзом отдели однородные члены друг от друга.',
+    'Если основ две, проверь, нет ли общего обстоятельства или общей придаточной части. Когда общий элемент относится к обеим частям, перед одиночным и на их границе запятая обычно не нужна.',
+    '«За окном стемнело и зашумели деревья». Где стемнело и где зашумели? За окном. «В комнате стемнело, и за окном зашумели деревья». Теперь обстоятельства разные.',
+    'Считай связи, а не союзы. В предложении «Мы принесли кисти и краски и начали работу» первое и соединяет дополнения, второе — сказуемые.', 6);
+  article('Пунктуация', [17, 21], 'Где заканчивается оборот',
+    'От существительного задай вопрос «какой?» и собери все зависимые от причастия слова. Распространённое согласованное определение после существительного обычно обособляется. Перед существительным проверь, нет ли добавочного значения причины или уступки.',
+    'Найди добавочное действие и его границы. Деепричастный оборот обычно обособляется независимо от положения в предложении. Между однородными оборотами с одиночным и дополнительная запятая не нужна.',
+    '«Пёс, разбуженный скрипом двери, поднял голову и, принюхавшись к воздуху, зарычал». Первая пара запятых выделяет признак пса, вторая — его добавочное действие.',
+    'Союз и перед деепричастием может соединять сказуемые. Убери оборот и проверь, останется ли «поднял и зарычал».', 6);
+  article('Пунктуация', [18, 21], 'Вводное слово или член предложения',
+    'Вводная конструкция передаёт оценку достоверности, источник сообщения, порядок мыслей или чувство говорящего. Она не отвечает на вопрос от другого члена предложения. Обращение называет адресата речи и тоже обособляется.',
+    'Проверь, не входит ли спорное слово в основу. Если к нему можно задать вопрос или оно управляет зависимыми словами, попробуй восстановить его роль. Частицы «ведь», «даже», «именно» сами по себе не требуют запятых.',
+    '«Лена, кажется, уже пришла». Вводное слово передаёт предположение. «Лена кажется усталой». Здесь «кажется усталой» — сказуемое. «Лена, подойди к окну!» Имя стало обращением.',
+    'Одного удаления недостаточно. В словах «Он даже улыбнулся» частицу легко убрать, но вводной она от этого не становится.', 6);
+  article('Пунктуация', [19, 21], 'Границы придаточной части',
+    'Подчеркни основы и задай вопрос к зависимой части. Определи её первое слово. Перед союзным словом «который» могут стоять предлог и другие члены той же придаточной части. Запятую ставь перед всей группой.',
+    'Если зависимая часть разрывает главную, найди и правую границу. Две однородные придаточные части относятся к одному слову и отвечают на один вопрос. Перед одиночным и между ними запятую не ставят.',
+    '«Дом, на крыше которого сидели голуби, опустел». Основа главной части — «дом опустел». Вся группа от «на» до «голуби» относится к слову «дом».',
+    'Не ставь знак перед самим «которого», если этим разрывается сочетание «на крыше которого».', 6);
+  article('Пунктуация', [20], 'Стык союзов и вложенные части',
+    'Отметь границы вложенной части и попробуй временно её убрать. Если оставшиеся части соединяются без перестройки, на стыке двух подчинительных союзов обычно ставят запятую. Вторую границу вложенной части тоже нужно отметить.',
+    'Если дальше стоит вторая часть двойного союза, например «то» в сочетании «если… то», изъять условие без перестройки нельзя. В этом случае между соседними союзами запятой нет.',
+    '«Я знаю, что, если позвать, он придёт». Остаётся «знаю, что он придёт». Сравни «Я знаю, что если позвать, то он придёт». После удаления условия останется лишнее «то».',
+    'Проверяй, какую роль играет «то». В сочетании «то письмо» это указательное местоимение, и оно само по себе не запрещает запятую на стыке.', 6);
+  article('Пунктуация', [21], 'Как сравнить правила постановки знаков',
+    'Для каждого знака подпиши, какие части он разделяет. Тире может стоять между подлежащим и сказуемым, после перечисления перед обобщающим словом или между частями бессоюзного предложения. Уточни смысловые отношения между частями.',
+    'Для двоеточия проверь, есть ли обобщающее слово перед рядом однородных членов. В бессоюзном предложении попробуй вставить «потому что» для причины, «а именно» для пояснения или «что» для дополнения.',
+    '«В доме тихо: дети уснули». Второе событие объясняет причину. «Мы купили всё нужное: хлеб, соль, спички». Здесь после обобщающего сочетания следует перечень.',
+    'Одинаковый знак ещё не означает одинакового правила. Если знаков несколько, проверь каждый и только потом группируй предложения.', 6);
+  article('Выразительность речи', [22], 'Как отличить образ от приёма построения фразы',
+    'Для тропа определи, какой смысл перенесён. Метафора строится на сходстве, олицетворение приписывает неживому человеческие действия или чувства. В сравнении два явления сопоставлены открыто, а гипербола намеренно преувеличивает.',
+    'Для синтаксического приёма сравни устройство соседних фраз. Повтор в начале отрезков называют анафорой, одинаковое строение — параллелизмом, намеренное расчленение фразы на самостоятельные отрезки — парцелляцией.',
+    '«Жду письма. Жду звонка. Жду хотя бы знака». Совпадают первые слова, поэтому есть анафора. В строке «Туман нехотя выпустил город из объятий» у тумана появляются воля и жест человека.',
+    'Не всякое определение образно. В каталоге «красная папка» просто отличает предмет по цвету. Для эпитета важна выразительная функция.', 7);
+  article('Анализ текста', [23, 27], 'Как проверить утверждение по исходному тексту',
+    'Раздели утверждение на короткие вопросы. Кто совершил действие? Когда? Зачем? Кто об этом говорит? Найди в тексте подтверждение каждой детали. Различай событие, предположение персонажа и позднейшую оценку рассказчика.',
+    'Особенно внимательно проверяй слова «всегда», «только», «никогда» и указания на причину. Если два события названы подряд, это ещё не доказывает зависимости одного от другого.',
+    '«Я думал, что сторож ушёл. Вдруг из будки донёсся его голос». Фраза «Рассказчик считал, что сторожа нет» верна. Утверждение «Сторож ушёл» противоречит дальнейшему рассказу.',
+    'Перед записью ответа проверь, какие суждения нужны по условию — соответствующие тексту или противоречащие ему.', 8);
+  article('Анализ текста', [24, 27], 'Повествование, описание и рассуждение',
+    'Сопоставь начало и конец отрывка. Если меняется ситуация и действия сменяют друг друга, перед тобой повествование. Если изображены одновременные признаки, это описание. В рассуждении мысль объясняют, доказывают или выводят из доводов.',
+    'Чтобы определить связь двух фрагментов, перескажи каждый одной короткой фразой. Подставь между ними «например», «потому что», «поэтому» или «напротив». Проверь направление связи, особенно когда объяснение следует за результатом.',
+    '«Мальчик остановился. Через тропинку тянулась цепочка муравьёв». Второе предложение можно прочесть как объяснение остановки. Если продолжить «Он переступил через неё и побежал дальше», повествование возобновится.',
+    'Глаголы встречаются и в описании. В предложении «Справа блестела река, слева темнел лес» признаки даны одновременно.', 8);
+  article('Сочинение', [27], 'К1 и К2. Позиция автора и комментарий',
+    'Прочитай вопрос из задания и ответь на него законченным суждением от лица автора. Проверь ответ по финалу и по тому, как меняются оценки героев. Если позиция автора пропущена или искажена, за К1, К2 и К3 ставят ноль.',
+    'Выбери два разных примера из исходного текста. После каждого поясни, какую сторону авторской мысли он раскрывает. Назови смысловую связь и раскрой её на деталях обоих примеров. Для противопоставления укажи, что именно меняется, для причинной связи объясни механизм изменения.',
+    'Ученик прячет неудачный чертёж, а позже сам показывает его классу. Противопоставление поступков помогает увидеть перемену. Когда в классе научились спокойно обсуждать промахи, желание разобраться оказалось сильнее страха насмешки.',
+    'Фразы «примеры связаны» или «они дополняют друг друга» без объяснения не раскрывают связь. Перечень поступков без вывода оставляет читателя с пересказом.', 0);
+  article('Сочинение', [27], 'К3–К10. Свой аргумент и вычитка',
+    'Сформулируй своё отношение к позиции автора, обоснуй его и приведи самостоятельный пример из читательского, историко-культурного или жизненного опыта. Покажи, как событие подтверждает твой довод. Проверь факты, последовательность мыслей и уважительность формулировок по К4–К6.',
+    'Оставь время на четыре проверки. Для К7 проверь написания, для К8 выдели основы и границы оборотов, для К9 сверь согласование и управление, для К10 уточни значения слов и убери ненужные повторы. В работе нужно не менее 150 слов. Сохрани запас и проверь объём собственного текста.',
+    'Тезис о цене невнимания к близким можно обосновать рассказом К. Г. Паустовского «Телеграмма». Настя откладывает поездку к матери и приезжает после похорон. Запоздалое сожаление уже не даёт ей возможности побыть рядом с матерью.',
+    'Перефразированный эпизод исходного текста не заменяет самостоятельный аргумент. По критериям не учитывают аргументы из игр, комиксов, манги, аниме, фанфиков, графических романов и подобных источников.', 0);
+
+  const tools = [];
+  function tool(id, title, description, nums, items) {
+    tools.push({id, title, description, nums, items});
+  }
+  const stress = (form, note) => ({
+    kind: 'stress', prompt: 'Выбери ударную гласную.', word: form.toLowerCase(),
+    answer: form.search(/[АЕЁИОУЫЭЮЯ]/), explain: form + '. ' + note
+  });
+  tool('stress', 'Где ударение?', 'Нажимай на гласную и повторяй слово вместе с подсказкой.', [4], [
+    stress('аэропОрты', 'Сохраняется ударение слова «аэропОрт».'),
+    stress('бАнты', 'В форме множественного числа ударение остаётся на корне.'),
+    stress('бОроду', 'Сопоставь формы «бородА» и «сбрить бОроду».'),
+    stress('бухгАлтеров', 'Ударный слог тот же, что в слове «бухгАлтер».'),
+    stress('водопровОд', 'Конечное ударение есть и в слове «газопровОд».'),
+    stress('дефИс', 'Произнеси сочетание «поставить дефИс». Ударение на втором слоге.'),
+    stress('жалюзИ', 'Слово не склоняется. Ударение остаётся на последней гласной.'),
+    stress('каталОг', 'Запомни фразу «открой каталОг и найди диалОг».'),
+    stress('кремЕнь', 'Сравни с формой «нет кремнЯ». Ударение в обеих формах на последнем слоге.'),
+    stress('намЕрение', 'Ударный слог совпадает со слогом в слове «намЕрен».'),
+    stress('новостЕй', 'Сравни «свежие нОвости» и «выпуск новостЕй».'),
+    stress('Отрочество', 'Слово начинается с ударного слога, как и «Отрок».'),
+    stress('портфЕль', 'В косвенных падежах ударение остаётся на е — «в портфЕле».'),
+    stress('срЕдства', 'Запомни вместе «срЕдство» и «срЕдства».'),
+    stress('столЯр', 'Во фразе «столЯр и малЯр» рифмуются последние слоги.'),
+    stress('цепОчка', 'В сочетании «золотая цепОчка» выдели голосом о.'),
+    stress('кУхонный', 'Первая гласная ударная, как в слове «кУхня».'),
+    stress('мозаИчный', 'Ударение падает на и, хотя в слове «мозАика» под ударением а.'),
+    stress('слИвовый', 'Запоминай через название плода — «слИва».'),
+    stress('вручИт', 'Сохрани ударную и инфинитива «вручИть».'),
+    stress('дождалАсь', 'Ударение падает на а перед -сь. Сравни «дождАться».'),
+    stress('зАняли', 'Сравни «зАнял», «занялА», «зАняли».'),
+    stress('клАла', 'Ударение в женском роде остаётся на первом слоге.'),
+    stress('обострИть', 'Запомни фразу «обострИть спор». Ударный слог последний.'),
+    stress('откУпорить', 'Ударение на у, как и в глаголе «закУпорить».'),
+    stress('понялА', 'Сравни формы прошедшего времени «пОнял» и «понялА».'),
+    stress('сверлИт', 'В сочетании «мастер сверлИт» ударение на окончании.'),
+    stress('чЕрпать', 'Ударение в инфинитиве и личной форме сохраняется — «чЕрпает».'),
+    stress('начАвший', 'Причастие сохраняет ударный слог слова «начАть».'),
+    stress('прИнятый', 'У полной формы ударение на приставке, у краткой формы женского рода — «принятА».'),
+    stress('создАв', 'Ударение на том же слоге, что и в слове «создАть».'),
+    stress('надОлго', 'Произнеси рядом «дОлго» и «надОлго». Ударение на том же о.')
+  ]);
+
+  const choice = (prompt, options, answer, explain) => ({kind: 'choice', prompt, options, answer, explain});
+  tool('paronyms', 'Паронимы в контексте', 'Сравни близкие по звучанию слова и выбери точное продолжение фразы.', [5], [
+    choice('В бассейне я купил … на восемь занятий.', ['абонент', 'абонемент'], 1,
+      'Абонемент даёт право пользоваться услугой. Абонентом называют самого пользователя.'),
+    choice('После покупки мастер заполнил … талон на кофемолку.', ['гарантийный', 'гарантированный'], 0,
+      'Талон подтверждает гарантию, поэтому он гарантийный. Гарантированным бывает обещанный результат.'),
+    choice('Весь октябрь лило как из ведра. Такой … осени старожилы не помнили.', ['дождевой', 'дождливой'], 1,
+      'Дождливая осень богата дождями. Дождевой бывает вода, собранная во время дождя.'),
+    choice('С соседнего участка привезли тяжёлую … почву с большим содержанием глины.', ['глинистую', 'глиняную'], 0,
+      'Глинистая почва содержит глину. Глиняные изделия из неё делают.'),
+    choice('Певец получил диплом конкурса и стал его …', ['дипломатом', 'дипломантом'], 1,
+      'Дипломант награждён дипломом. Дипломат представляет интересы государства в международных отношениях.'),
+    choice('То и дело перебивая гостей и не здороваясь с хозяевами, он вёл себя как настоящий …', ['невежа', 'невежда'], 0,
+      'Невежа груб и невоспитан. Невеждой называют человека, которому недостаёт знаний.'),
+    choice('На фестивале зрители сами присудили фильму приз … симпатий.', ['зрительных', 'зрительских'], 1,
+      'Симпатии принадлежат зрителям. Зрительным бывает, например, восприятие.'),
+    choice('Чтобы … пробелы в знаниях, Лида повторила прошлогодний курс.', ['дополнить', 'пополнить', 'восполнить'], 2,
+      'Нехватку чего-либо восполняют. Дополняют уже имеющийся материал, а пополняют запас.'),
+    choice('Из-за низкого расхода топлива мы выбрали более … двигатель.', ['экономный', 'экономический', 'экономичный'], 2,
+      'Экономичный двигатель позволяет сократить расход. Экономный человек бережёт средства, экономический прогноз относится к экономике.'),
+    choice('Садовник осторожно расправил … систему саженца.', ['корневую', 'коренную', 'коренастую'], 0,
+      'Система корней — корневая. Коренной бывает перемена, коренастым называют человека крепкого сложения.'),
+    choice('Путешественники решили … за проезд сразу при посадке.', ['оплатить', 'заплатить'], 1,
+      'Заплатить за что? За проезд. Глагол «оплатить» требует прямого дополнения — «оплатить проезд».'),
+    choice('Младший брат верил любой выдумке и был удивительно …', ['доверительным', 'доверчивым'], 1,
+      'Доверчивый человек легко верит окружающим. Доверительный разговор предполагает взаимное доверие.')
+  ]);
+
+  const comma = (chunks, answer, explain) => ({
+    kind: 'comma', prompt: 'Расставь запятые в предложении. Некоторые промежутки оставь пустыми.',
+    chunks, answer, explain
+  });
+  tool('commas', 'Запятые в предложении', 'Нажимай на промежутки между фрагментами. Повторное нажатие убирает знак.', [16, 17, 18, 19, 20, 21], [
+    comma(['По склону', 'бежали ручьи', 'и подмывали', 'корни сосен.'], [],
+      'Подлежащее «ручьи» общее для двух сказуемых, соединённых одиночным и.'),
+    comma(['Лодка качнулась', 'и весло', 'выскользнуло из рук', 'и упало в воду.'], [0],
+      'Две основы — «лодка качнулась» и «весло выскользнуло и упало». Второй союз соединяет однородные сказуемые.'),
+    comma(['Мы взяли в поход', 'и компас', 'и фонарь', 'и моток верёвки.'], [1, 2],
+      'Перед первым членом ряда знака нет, а дальше повторяющийся и требует запятых.'),
+    comma(['На рассвете', 'ветер стих', 'и туман рассеялся.'], [],
+      'Оба события произошли на рассвете. Общее обстоятельство относится к обеим частям с одиночным и.'),
+    comma(['Письмо', 'написанное мелким почерком', 'лежало', 'между страницами атласа.'], [0, 1],
+      'Оборот после существительного «письмо» обособляется с обеих сторон.'),
+    comma(['Отложив карандаш', 'и закрыв блокнот', 'Галя', 'подошла к окну.'], [1],
+      'Однородные деепричастные обороты соединены одиночным и. Запятая завершает всю группу.'),
+    comma(['Ваня', 'мы', 'кажется', 'свернули', 'слишком рано.'], [0, 1, 2],
+      'После обращения «Ваня» нужна запятая, вводное слово «кажется» выделено с двух сторон.'),
+    comma(['Дорога', 'кажется мне', 'гораздо короче', 'чем вчера.'], [2],
+      '«Кажется короче» входит в сказуемое. Сравнение с предыдущим днём обособляется.'),
+    comma(['Часы', 'бой', 'которых мы слышали из сада', 'давно остановились.'], [0, 2],
+      'Придаточная часть начинается со слова «бой» и разрывает главную часть «часы давно остановились».'),
+    comma(['Я узнал', 'где начинается тропа', 'и сколько времени', 'займёт подъём.'], [0],
+      '«Узнал» относится к двум однородным придаточным. Одиночный и соединяет их без запятой.'),
+    comma(['Я решил', 'что', 'если автобус опоздает', 'пойду до станции', 'пешком.'], [0, 1, 2],
+      'Условие «если автобус опоздает» можно убрать. Останется «я решил, что пойду до станции пешком».'),
+    comma(['Сторож предупредил', 'что', 'если река разольётся', 'то паром', 'не выйдет.'], [0, 2],
+      'Условие связано со словом «то», поэтому между «что» и «если» запятой нет. Запятая перед «то» закрывает условную часть.')
+  ]);
+
+  tool('grammar', 'Редактор предложений', 'Найди нормативный вариант и проверь, какие слова должны быть связаны.', [7, 8, 27], [
+    choice('Как продолжить просьбу «Подойдите к …»?', ['обоим сёстрам', 'обеим сёстрам', 'обеих сёстрам'], 1,
+      'Существительное женского рода требует «обе», а предлог к — дательного падежа.'),
+    choice('Как правильно закончить фразу «Я вышел из дома …»?', ['с пятьюстами рублями', 'с пятистами рублями', 'с пятьсот рублями'], 0,
+      'В творительном падеже изменяются обе части числительного «пятьсот» — «пятьюстами».'),
+    choice('Выбери верное сравнение.', ['Чертёж стал более яснее.', 'Чертёж стал наиболее яснее.', 'Чертёж стал гораздо яснее.'], 2,
+      '«Яснее» уже имеет сравнительную степень. «Гораздо» указывает на меру различия.'),
+    choice('В какой просьбе глагол употреблён верно?', ['Ляжьте на коврик.', 'Лягте на коврик.', 'Лежите на коврик.'], 1,
+      'Повелительная форма глагола «лечь» — «ляг», во множественном числе — «лягте». «Лежите» сочетается с «на коврике».'),
+    choice('Выбери предложение с верным управлением.', ['Согласно плану поезд уйдёт утром.', 'Согласно плана поезд уйдёт утром.'], 0,
+      'Предлог «согласно» требует дательного падежа. Согласно чему? Плану.'),
+    choice('Как правильно сказать о времени после возвращения?', ['По возвращению домой я выспался.', 'По возвращение домой я выспался.', 'По возвращении домой я выспался.'], 2,
+      'Предлог «по» в значении «после» требует предложного падежа. Сравни «по окончании», «по прибытии».'),
+    choice('В каком предложении оба действия выполняет один человек?', ['Поднявшись на холм, перед нами открылся город.', 'Поднявшись на холм, мы увидели город.'], 1,
+      'На холм поднялись мы. В первом варианте грамматическое подлежащее — «город», а подняться на холм он не мог.'),
+    choice('Найди верное согласование с причастием.', ['Мы подошли к пристани, построенной весной.', 'Мы подошли к пристани, построенную весной.'], 0,
+      'Причастие зависит от существительного «пристани» в дательном падеже. К какой? К построенной.'),
+    choice('Где обе основы построены правильно?', ['Те, кто пришли первым, получил приз.', 'Те, кто пришёл первым, получил приз.', 'Те, кто пришёл первым, получили приз.'], 2,
+      'Главная часть — «те получили», придаточная — «кто пришёл». Проверь каждую отдельно.'),
+    choice('Как оформить название при родовом слове?', ['Мы говорили о повести «Метели».', 'Мы говорили о повести «Метель».'], 1,
+      'При слове «повесть» название в кавычках сохраняет именительный падеж. Без родового слова возможно «о „Метели“».'),
+    choice('Где оба глагола получили нужное дополнение?', ['Я люблю живопись и интересуюсь ею.', 'Я люблю и интересуюсь живописью.'], 0,
+      'Люблю что? Живопись. Интересуюсь чем? Ею. Нельзя оставить один творительный падеж при двух глаголах.'),
+    choice('Петя произнёс фразу «Я вернусь к ужину». Как передать его слова от лица стороннего наблюдателя?', ['Петя сказал, что я вернусь к ужину.', 'Петя сказал, что он вернётся к ужину.'], 1,
+      'При переходе к косвенной речи местоимение меняется в соответствии с точкой зрения рассказчика. Возвращается Петя.')
+  ]);
+
+  // У каждого текста три задачи с разными основаниями для отбора предложений.
+  const reading = [
+    [
+      [
+        'В школьной столовой за день оставалось до двух кувшинов нетронутого компота.',
+        'Дежурные решили, что ребятам надоел вкус яблок.',
+        'В среду они заменили яблочный компот вишнёвым.',
+        'К концу обеда на столах снова стояли два полных кувшина.',
+        'Тогда дежурные заметили, что до дальнего края стола первоклассники просто не дотягиваются.',
+        'В четверг тот же вишнёвый компот поставили на низкий столик у входа.',
+        'К концу обеда оба кувшина опустели.'
+      ],
+      ['Выдели два предложения о первой попытке изменить ситуацию и о её результате. Пропусти саму догадку.', [2, 3],
+        'Первое действие — смена напитка, а результат — два полных кувшина. Суждение о вкусе яблок высказывает только предположение.'],
+      ['Какие два наблюдения объясняют, почему перенос кувшинов оказался удачным? Отметь препятствие и конечный результат.', [4, 6],
+        'Детям было трудно дотянуться. После переноса оба кувшина опустели. Эти наблюдения связывают доступность напитка с результатом.'],
+      ['Сравни две проверки. Выдели только те предложения, где дежурные изменили условия.', [2, 5],
+        'Сначала поменяли вкус, потом расположение кувшинов. Отсутствие напитка к концу обеда — уже результат второй проверки.']
+    ],
+    [
+      [
+        'На экскурсию в обсерваторию мы собирались целый месяц.',
+        'Вера записала в блокноте названия всех созвездий, которые мечтала отыскать.',
+        'К вечеру небо затянуло тучами.',
+        'Вера захлопнула блокнот и попросила уехать домой.',
+        'Астроном предложил послушать, как поворачивается тяжёлый купол башни.',
+        'Вскоре Вера уже сидела у пульта и расспрашивала инженера о механизме.',
+        'На обратном пути она нарисовала в блокноте целую схему привода.'
+      ],
+      ['Выдели оба поступка Веры, которые прямо свидетельствуют о её новом интересе к технике.', [5, 6],
+        'Вера задаёт вопросы о механизме и сама воспроизводит схему. Предложение астронома создало возможность, а интерес показывают действия девочки.'],
+      ['Найди причину срыва наблюдений за звёздами и непосредственную реакцию Веры.', [2, 3],
+        'Тучи закрыли небо, и Вера захотела уехать. Месяц ожидания помогает понять силу разочарования, но не мешает наблюдению.'],
+      ['В каких двух предложениях Вера оставляет в блокноте записи или рисунки? Эта деталь позволяет сравнить её замысел с итогом поездки.', [1, 6],
+        'Сначала в блокноте появляются созвездия, под конец — механизм купола. Закрывая блокнот, Вера ничего в него не добавляет.']
+    ],
+    [
+      [
+        'Районная библиотека предложила устроить тихую читальню в пустом зале.',
+        'На собрании возразили, что после уроков школьники сюда всё равно не пойдут.',
+        'Библиотекарь попросила дать ей неделю на проверку.',
+        'В понедельник за столами занимались трое школьников.',
+        'К пятнице все двенадцать мест в зале были заняты учениками соседней школы.',
+        'Двое ребят попросили поставить ещё один стол.',
+        'На следующем собрании решено было сохранить читальню до конца года.'
+      ],
+      ['Какие два предложения дают числовые данные для сравнения посещаемости в начале и конце недели?', [3, 4],
+        'Сопоставляем три занятых места в понедельник и двенадцать в пятницу. Количество просивших стол относится к другой величине.'],
+      ['Выдели исходное возражение и факт о занятости всех мест, который его опровергает.', [1, 4],
+        'Возражавшие сомневались, придут ли школьники. В пятницу ученики заняли весь зал. Финальное решение уже учитывает этот факт.'],
+      ['Найди два предложения о просьбах. Одна позволила проверить предположение, другая показала потребность в дополнительных местах.', [2, 5],
+        'Библиотекарь попросила время для проверки, а ребята — дополнительный стол. Их просьбы относятся к разным этапам обсуждения.']
+    ]
+  ];
+  tool('evidence', 'Доказательства в тексте', 'В трёх историях найди наблюдения, поступки и доводы. Каждый раз выделяй все подходящие предложения.', [23, 24, 27],
+    reading.flatMap(([chunks, ...tasks]) => tasks.map(([prompt, answer, explain]) => ({
+      kind: 'highlight', prompt, chunks: chunks.slice(), answer, explain
+    }))));
+
+  function essay(question, passage, sample, focus, explain) {
+    return {
+      kind: 'write', prompt: 'Напиши сочинение-рассуждение объёмом не менее 150 слов. ' + question,
+      passage,
+      fields: [
+        'К1. Как автор отвечает на поставленный вопрос?',
+        'К2. Первый пример из текста и его пояснение',
+        'К2. Второй пример из текста и его пояснение',
+        'К2. Какая связь между примерами и что она раскрывает?',
+        'К3. Твоё отношение к позиции автора и его обоснование',
+        'К3. Самостоятельный пример-аргумент и вывод из него'
+      ],
+      sample,
+      checks: [
+        'К1. Ответ прямо связан с вопросом и передаёт позицию автора. ' + focus,
+        'К2. Приведены два разных примера, к каждому дано пояснение. Связь между ними названа и объяснена.',
+        'К3. Есть собственная мысль, её обоснование и самостоятельный аргумент из читательского, жизненного или историко-культурного опыта.',
+        'К4–К6. Проверь имена, факты, переходы между абзацами и корректность суждений о людях.',
+        'К7–К10. Отдельно проверь орфографию, знаки препинания, грамматические связи и выбор слов.',
+        'Перечитай работу целиком. Проверь вручную, что в ней не менее 150 слов собственного текста. Подсчёт в тренажёре приблизительный.'
+      ],
+      explain
+    };
+  }
+  tool('essay', 'Сочинение по шагам', 'Три авторских текста. Собери сочинение из шести частей, затем сравни его с образцом и проверь по К1–К10.', [27], [
+    essay('Почему важно вовремя проявлять внимание к близким?',
+      'По воскресеньям бабушка звонила мне ровно в шесть. Сначала она спрашивала про учёбу, потом рассказывала, что нового случилось у неё на балконе. Там у бабушки помещался целый огород. В марте она посадила в жестяную банку фасолину и каждую неделю сообщала мне, на сколько сантиметров вытянулся стебель.\n\nВ одно воскресенье мы с друзьями собирали велосипед. Я увидел на экране знакомое имя и ответил, что обязательно перезвоню. Потом пропустил ещё два звонка. Про фасоль я теперь знал всё: бабушка исправно присылала снимки, и я ставил под каждым зелёный значок с поднятым пальцем.\n\nВ конце мая я заехал к ней за насосом. Стебель уже обвил бельевую верёвку. На столе у телефона лежала линейка, а рядом — листок с тремя аккуратными рядами цифр. Возле каждого ряда было карандашом выведено одно и то же слово: «Рассказать».\n\nБабушка показала на первый засохший цветок.\n\n— Он был белый с розовой каёмкой. Я тогда тебе звонила, хотела, чтобы мы вместе посмотрели, как он открывается. Это ведь так быстро.\n\nЯ убрал телефон в карман. Мы просидели на балконе до темноты. Второй бутон за весь вечер даже не дрогнул. Уходя, я попросил бабушку позвонить, как только разойдутся лепестки. А утром, ещё до завтрака, позвонил сам.',
+      [
+        'Почему важно вовремя проявлять внимание к близким? Автор считает, что возможность разделить с дорогим человеком его сегодняшнюю радость бывает мимолётной. Даже искренний интерес, проявленный позднее, не всегда позволяет вернуть упущенную минуту.',
+        'Рассказчик видит на фотографиях, как растёт фасоль, и каждый раз отправляет бабушке один и тот же значок. Ему кажется, что он в курсе всех событий. За этим ощущением осведомлённости герой перестаёт замечать желание бабушки поговорить с ним.',
+        'Приехав к ней, юноша узнаёт, что первый цветок успел засохнуть. Бабушка мечтала вместе с внуком увидеть, как раскрываются лепестки. Теперь герой сам звонит ей с утра. Он понял, почему так важно откликнуться вовремя.',
+        'Противопоставление двух поступков показывает внутреннюю перемену. Прежде юноша откладывал разговор ради своих дел, теперь ради разговора он готов изменить собственный распорядок дня.',
+        'Я согласен с автором. Когда мы постоянно переносим встречи с родными, то привыкаем считать, что в нашем распоряжении ещё бесконечно много времени. Такая уверенность опасна.',
+        'В рассказе К. Г. Паустовского «Телеграмма» Настя занята работой и долго не навещает мать. Девушка приезжает в деревню уже после похорон Катерины Петровны. Горе Насти помогает понять, как дорого может обойтись привычка откладывать заботу о близком человеке.'
+      ],
+      'Различай интерес к новостям и желание разделить с близким важный для него момент.',
+      'Роль поворотной детали здесь может сыграть и листок со словом «Рассказать». Поясни, что из него узнал герой о потребностях бабушки.'),
+    essay('Что может заставить человека пересмотреть своё мнение о другом?',
+      'На пристани мы сразу невзлюбили Виктора Семёновича. Каждый четверг он принимал у нас экзамен по вязанию морских узлов. Остальные инструкторы засчитывали попытку, если узел держал груз. Виктор Семёнович надевал толстые брезентовые рукавицы и пытался развязать наш узел одной рукой. Если ему это не удавалось, приходилось начинать сначала.\n\n— Ему просто нравится командовать, — сказал я однажды приятелю. Тот согласно кивнул.\n\nВ августе нас впервые взяли на большую лодку. У деревянных мостков мы увидели старика. Он сидел в маленькой плоскодонке и неловко дёргал за мокрую верёвку. Правая рука у него была на перевязи. Лодку прижало к мосткам так крепко, что до причального кольца он дотянуться не мог.\n\nВиктор Семёнович спрыгнул на мостки, освободил верёвку и протянул старику конец. Потом присел на корточки и довольно долго возился с узлом. Я даже удивился: что тут можно делать столько времени?\n\nНаконец старик потянул за короткую петлю левой рукой. Верёвка послушно распустилась. Старик снова завязал её, на этот раз сам, и улыбнулся. Инструктор поднялся на борт и велел нам отчаливать.\n\nВ четверг я пришёл на пристань раньше всех. Пока Виктор Семёнович доставал из шкафа мотки верёвки, я примерял его рукавицы.',
+      [
+        'Что может заставить человека пересмотреть своё мнение о другом? По мысли автора, смысл чужих требований открывается порой лишь тогда, когда мы своими глазами видим, какую пользу эти требования приносят людям.',
+        'Рассказчика раздражает необычное условие экзамена. Инструктор пытается развязать каждый узел одной рукой в рукавице. Подросток объясняет такую строгость желанием командовать. Его оценка основана только на собственном неудобстве.',
+        'Позднее герой видит на пристани старика с перевязанной рукой. Виктор Семёнович терпеливо учит его справляться с верёвкой одной левой. Читатель вместе с рассказчиком понимает, что умение легко освободить лодку может вернуть человеку самостоятельность.',
+        'Второй пример объясняет первый. Встреча у мостков раскрывает практический смысл странного экзамена и помогает понять, почему в финале мальчик уже сам примеряет рукавицы инструктора.',
+        'Я согласна с автором. Иногда наше суждение о человеке односторонне, поскольку мы знаем его лишь в одной роли. В иной обстановке могут обнаружиться прежде скрытые черты его характера.',
+        'В рассказе Л. Н. Толстого «После бала» Иван Васильевич любуется полковником, который нежно танцует с дочерью. Утром герой видит, как этот же человек руководит жестоким наказанием солдата. Увиденное разрушает прежнее очарование. Новый поступок способен изменить даже очень сильное первое впечатление.'
+      ],
+      'Объясни, почему рассказчик изменил оценку требовательности инструктора.',
+      'Пример из литературы показывает перемену в обратную сторону. Он уместен, поскольку обосновывает ту же мысль о влиянии нового опыта на оценку человека.'),
+    essay('Как можно помочь человеку, не задевая его достоинства?',
+      'В нашей мастерской можно было за небольшую плату починить что угодно, от зонтика до настольной лампы. Я сидел у входа и выписывал квитанции. Однажды под конец смены к нам зашёл мальчик лет десяти с большим клетчатым рюкзаком. Молния разошлась по всей длине, а обе лямки держались на английских булавках.\n\nУслышав цену, мальчик пересчитал мелочь на ладони и спросил, сколько будет стоить починить одну лямку. Я полез в карман за кошельком. Мальчик заметил мой жест, быстро сгреб монетки и повернул к выходу.\n\n— Погоди, — окликнула его наша швея Рая. — Ты случайно в шахматах не разбираешься?\n\nНа подоконнике стояла доска. Рая уже вторую неделю ломала голову над задачей из старого журнала. По вечерам мы с ней переставляли фигуры, но никак не могли поставить мат в два хода.\n\nРая предложила обмен. Она починит рюкзак, а мальчик объяснит ей решение. Он стянул куртку и придвинул к окну табуретку. Минут через двадцать раздался торжествующий крик. Рая отложила шитьё. Я тоже подошёл к доске. Хитрость заключалась в том, чтобы в первый же ход отдать ферзя.\n\nДомой наш гость ушёл с целым рюкзаком. А на следующий день вернулся, положил перед Раей свежий номер журнала и деловито спросил, когда у неё обеденный перерыв.',
+      [
+        'Как можно помочь человеку, не задевая его достоинства? Автор полагает, что для этого нужно быть внимательным к чувствам другого и по возможности дать ему самому проявить свои способности в ответ на заботу.',
+        'Рассказчик замечает, что у мальчика не хватает денег на ремонт рюкзака, и тянется за кошельком. Ребёнок сразу прячет монеты и поворачивается к выходу. Судя по этой реакции, ему неловко принимать деньги от незнакомого человека.',
+        'Швея предлагает гостю решить шахматную задачу в обмен на ремонт. Она внимательно слушает объяснение мальчика. Теперь он может по праву гордиться тем, что сумел помочь взрослым справиться с трудной задачей.',
+        'Автор противопоставляет два способа оказать поддержку. В первом случае мальчику отведена роль просителя, которая его смущает. Во втором он становится равноправным участником обмена и сам ищет новой встречи с Раей.',
+        'Я разделяю позицию автора. Чтобы человек мог спокойно принять помощь, ему важно чувствовать уважение к себе. Иногда достаточно избавить его от необходимости оправдываться за своё положение.',
+        'В рассказе А. И. Куприна «Чудесный доктор» профессор Пирогов помогает семье Мерцаловых. Он осматривает больную девочку, даёт конкретные советы и незаметно оставляет деньги под блюдцем. Такая деликатность позволяет семье сосредоточиться на спасении ребёнка и избавляет от неловкой сцены благодарности.'
+      ],
+      'Покажи по реакции мальчика, как меняется его роль в мастерской.',
+      'Ученик может сформулировать позицию иначе. Важно объяснить, чем мальчика привлекло предложение Раи и почему он вернулся на следующий день.')
+  ]);
+
+  window.LABS.russian = {articles, tools};
+})();
+
+;
+// Справочник и самостоятельные упражнения. Номера связывают темы с профильным экзаменом.
+(() => {
+  'use strict';
+  window.LABS = window.LABS || {};
+  const articles = [
+    {
+      title: 'Как достроить прямоугольный треугольник', section: 'Геометрия', nums: [1, 17],
+      body: 'Высота разбивает треугольник на два прямоугольных, если попадает внутрь основания. В равнобедренном треугольнике высота к основанию одновременно служит медианой и биссектрисой. В остальных случаях деление основания пополам нужно доказать.\n\nДля катетов a, b и гипотенузы c верно a² + b² = c². Если известен острый угол α, то противолежащий катет равен c · sin α, прилежащий равен c · cos α. Площадь можно считать как ah/2 по стороне a и высоте к ней или как (ab · sin γ)/2 по двум сторонам и углу между ними.\n\nВ трапеции проведи высоты из концов меньшего основания. Если трапеция равнобедренная, у большего основания останутся два отрезка длиной в половину разности оснований. Средняя линия равна полусумме оснований, а её произведение на высоту даёт площадь.',
+      example: 'У равнобедренной трапеции основания 9 и 21, боковая сторона 10. У каждого края остаётся (21 − 9)/2 = 6. Высота равна √(100 − 36) = 8, площадь равна 15 · 8 = 120.',
+      pitfall: 'Если угол тупой, основание высоты может лежать на продолжении стороны. Прежде чем складывать отрезки, отметь их порядок на прямой.'
+    },
+    {
+      title: 'Вектор по координатам и угол между векторами', section: 'Геометрия', nums: [2, 14],
+      body: 'У вектора AB координаты конца минус координаты начала. Для u = (x, y) длина |u| = √(x² + y²). При сложении векторов сложи соответствующие координаты, при умножении на число умножь каждую координату.\n\nДля u = (x, y) и v = (s, t) скалярное произведение u · v = xs + yt. У ненулевых векторов оно равно |u| · |v| · cos α. Положительный знак означает угол меньше 90°, отрицательный — больше 90°, ноль — прямой угол. В пространстве добавь произведение третьих координат.\n\nНа плоскости условие коллинеарности имеет вид xt − ys = 0. Эта запись работает и тогда, когда одна из координат равна нулю.',
+      example: 'Если A(−1, 4), B(2, 0), то вектор AB = (3, −4) и |AB| = 5. Для v = (4, 3) получаем AB · v = 12 − 12 = 0. Векторы перпендикулярны.',
+      pitfall: 'Замена AB на BA меняет знак скалярного произведения. Для угла ABC нужны векторы BA и BC с общим началом B.'
+    },
+    {
+      title: 'Объём, поверхность и изменение масштаба', section: 'Геометрия', nums: [3, 14],
+      body: 'Обозначим площадь основания через S, перпендикулярную к нему высоту через h. У призмы и цилиндра V = Sh. У пирамиды и конуса с теми же основанием и высотой объём втрое меньше, V = Sh/3. Для круглого основания S = πr².\n\nРазвёртка боковой поверхности прямого кругового цилиндра — прямоугольник со сторонами 2πr и h. Для полной поверхности добавь два круга. У прямого кругового конуса боковая поверхность имеет площадь πrl, где l = √(r² + h²) — образующая. У шара V = 4πr³/3, площадь сферы равна 4πr².\n\nПри увеличении всех длин в k раз площади умножаются на k², а объёмы на k³. Если меняется только один размер, подставь новый размер в формулу.',
+      example: 'Радиус основания цилиндра увеличили втрое, а высоту уменьшили вдвое. Отношение нового объёма к исходному равно 3² · 1/2 = 4,5.',
+      pitfall: 'В формуле объёма наклонное ребро не заменяет высоту. Для площади боковой поверхности конуса, наоборот, нужна образующая.'
+    },
+    {
+      title: 'Равновозможные исходы и подсчёт пар', section: 'Вероятность', nums: [4, 5],
+      body: 'Если все N элементарных исходов равновозможны и событию A отвечают m из них, то P(A) = m/N. Сначала реши, что именно считается одним исходом. Например, при двух бросках кубика это упорядоченная пара результатов.\n\nЕсли из n разных предметов выбирают два без возвращения и порядок важен, получается n(n − 1) пар. Без учёта порядка каждая пара посчитана дважды, значит, пар n(n − 1)/2. Применяй один способ подсчёта и к числителю, и к знаменателю.\n\nДля события «хотя бы один» часто короче посчитать вероятность противоположного события «ни одного» и вычесть её из единицы.',
+      example: 'На семи карточках разные буквы, из них три гласные. Выбирают две карточки наугад. Всего 7 · 6/2 = 21 пара, пар гласных 3 · 2/2 = 3. Вероятность двух гласных равна 1/7.',
+      pitfall: 'Суммы очков двух кубиков имеют разное число представлений. Сумма 2 получается одним способом, а сумма 7 шестью.'
+    },
+    {
+      title: 'Дерево событий и условная вероятность', section: 'Вероятность', nums: [5],
+      body: 'Рисуй ветви по порядку событий. Из каждой точки вероятности всех возможных продолжений дают в сумме 1. Вдоль пути их перемножают, вероятности разных несовместимых путей складывают.\n\nЕсли P(A) > 0, то P(B | A) = P(A и B)/P(A). Отсюда P(A и B) = P(A) · P(B | A). Только при независимости B от A второй множитель можно сразу заменить на P(B).\n\nДля двух событий P(A или B) = P(A) + P(B) − P(A и B). Вычитание нужно, потому что общие исходы вошли в сумму дважды.',
+      example: 'В пачке 4 чистых листа и 2 исписанных. Достают подряд два листа без возвращения. Ровно один чистый возможен в двух порядках. Сумма вероятностей равна (4/6) · (2/5) + (2/6) · (4/5) = 8/15.',
+      pitfall: 'Если первый предмет не вернули, меняются и общее число предметов, и количество предметов выбранного вида.'
+    },
+    {
+      title: 'Уравнение и допустимые значения', section: 'Алгебра', nums: [6, 13, 15, 18],
+      body: 'Выпиши ограничения исходной записи. Знаменатель отличен от нуля, под квадратным корнем стоит неотрицательное число, аргумент логарифма положителен. Для основания логарифма нужны условия a > 0 и a ≠ 1. Эти ограничения сохраняются после сокращений.\n\nУравнение √F = G равносильно системе F = G² и G ≥ 0. Второе условие оставляет только неотрицательные значения правой части. Для логарифма logₐ F = b переходи к F = aᵇ при допустимом основании.\n\nВ квадратном уравнении ax² + bx + c = 0 при a ≠ 0 вычисли D = b² − 4ac. Если D ≥ 0, корни равны (−b ± √D)/(2a). При D < 0 действительных корней нет. Проверь кандидатов в исходной записи.',
+      example: 'Уравнение √(2x + 3) = x даёт x ≥ 0 и x² − 2x − 3 = 0. Кандидаты −1 и 3. Подходит только 3, так как √9 = 3.',
+      pitfall: 'При делении на выражение с неизвестным сначала отдельно разбери случай, когда делитель равен нулю.'
+    },
+    {
+      title: 'Степени, корни и логарифмы', section: 'Алгебра', nums: [6, 7, 15],
+      body: 'Для положительного a при умножении степеней с одинаковым основанием показатели складываются, при делении вычитаются. При возведении степени в степень показатели перемножаются. Также a⁻ⁿ = 1/aⁿ и a^(1/2) = √a.\n\nКвадратный корень по определению неотрицателен, поэтому √(u²) = |u|. Когда u и v неотрицательны, √(uv) = √u · √v. Чтобы избавиться от суммы корней в знаменателе, умножь обе части дроби на сопряжённую разность, если она ненулевая.\n\nПри a > 0, a ≠ 1 и положительных u, v работают формулы logₐ(uv) = logₐ u + logₐ v, logₐ(u/v) = logₐ u − logₐ v и logₐ(uᵏ) = k · logₐ u. Чтобы перейти к основанию b, раздели logᵦ u на logᵦ a при b > 0, b ≠ 1.',
+      example: 'Вычислим (√11 + 3) · (√11 − 3) + log₅ 125. По разности квадратов произведение равно 11 − 9 = 2. Поскольку 5³ = 125, сумма равна 5.',
+      pitfall: 'Формулы для логарифма произведения и корня из произведения не переносятся на сумму. Например, √(9 + 16) = 5, тогда как 3 + 4 = 7.'
+    },
+    {
+      title: 'Касательная, скорость и график производной', section: 'Функции', nums: [8, 12],
+      body: 'Производная f′(x₀) равна угловому коэффициенту касательной в точке x₀. Отметь на касательной две удобные точки и раздели изменение y на изменение x в том же порядке. Уравнение касательной имеет вид y = f(x₀) + f′(x₀)(x − x₀).\n\nЕсли дан график f′, его высота над осью x уже показывает производную. Там, где f′ > 0, функция f возрастает, а где f′ < 0, убывает. Смена знака с плюса на минус указывает на максимум f, с минуса на плюс — на минимум при непрерывности f в этой точке.\n\nЕсли x(t) — координата тела на прямой, то x′(t) — проекция скорости на эту прямую. Модуль скорости равен |x′(t)|. Единицы производной получаются делением единиц координаты на единицы времени.',
+      example: 'Касательная проходит через точки (−2, 5) и (4, 2). Её наклон равен (2 − 5)/(4 − (−2)) = −0,5. Это значение производной в точке касания.',
+      pitfall: 'На графике f максимум ищут по вершине, на графике f′ — по смене знака. Вершина графика f′ сама по себе о максимуме f не говорит.'
+    },
+    {
+      title: 'Как решить задачу по заданной формуле', section: 'Модели и расчёты', nums: [9],
+      body: 'Обозначь искомую величину, перепиши формулу и подпиши единицы. Согласуй их до подстановки. Чтобы перевести км/ч в м/с, раздели число на 3,6. В одном квадратном метре 10 000 квадратных сантиметров.\n\nПереведи «не более» в знак ≤, «не менее» в ≥. Вырази неизвестную, отмечая знак каждого множителя, на который делишь. Если требуется извлечь корень, учти физический смысл величины.\n\nДля целочисленного ответа проверь два соседних значения. Наибольшее допустимое целое при верхней границе 7,8 равно 7, а наименьшее при нижней границе 7,8 равно 8.',
+      example: 'Длина пути при разгоне из состояния покоя равна s = at²/2. При a = 3 м/с² нужно проехать не меньше 80 м. Тогда t² ≥ 160/3. За 7 с получится 73,5 м, за 8 с — 96 м. Минимальное целое число секунд равно 8.',
+      pitfall: 'Округление до ближайшего числа может нарушить условие. Подставь итоговый ответ обратно в неравенство.'
+    },
+    {
+      title: 'Движение, работа и смеси', section: 'Модели и расчёты', nums: [10],
+      body: 'При равномерном движении S = vt. Для средней скорости раздели весь путь на всё затраченное время. При движении навстречу скорости сближения складываются, а при погоне из скорости догоняющего вычитают скорость того, кто впереди.\n\nЕсли всю работу принять за 1, исполнитель со временем T за час делает 1/T работы. При одновременной независимой работе производительности складываются. Для трубы, опорожняющей бак, возьми отрицательный знак.\n\nВ задачах о растворах составь отдельный баланс массы вещества. В m граммах p-процентного раствора его mp/100 граммов. При добавлении воды масса растворённого вещества сохраняется.',
+      example: 'Два участка по 36 км проехали со скоростями 24 и 18 км/ч без остановок. Время в пути равно 1,5 + 2 = 3,5 ч. Средняя скорость равна 72/3,5 = 144/7 км/ч.',
+      pitfall: 'Среднее арифметическое скоростей подходит для равных промежутков времени. При одинаковых расстояниях медленный участок занимает больше времени.'
+    },
+    {
+      title: 'Как восстановить функцию по графику', section: 'Функции', nums: [8, 11, 18],
+      body: 'Для прямой y = kx + b возьми две точки с разными абсциссами. Наклон k = (y₂ − y₁)/(x₂ − x₁), затем b = y₁ − kx₁. У прямой с k > 0 значения растут слева направо, при k < 0 убывают.\n\nДля параболы с вершиной (h, k) запиши y = a(x − h)² + k. Подставь точку вне вершины, чтобы найти a. При a > 0 ветви направлены вверх, при a < 0 вниз. Для записи y = ax² + bx + c ось симметрии проходит через x = −b/(2a).\n\nУ гиперболы y = a/(x − h) + k при a ≠ 0 асимптоты x = h и y = k. Для любой точки графика (x − h)(y − k) = a. Для показательной функции y = aˣ при a > 0, a ≠ 1 показатель x = 1 даёт само основание. График y = logₐ x симметричен графику y = aˣ относительно y = x.',
+      example: 'Вершина параболы (−2, 1), а точка (0, −7) лежит на графике. Получаем −7 = 4a + 1, откуда a = −2. Для x = −3 значение равно −2 · 1 + 1 = −1.',
+      pitfall: 'В записи (x + 2)² ось симметрии задаётся уравнением x = −2. Проверяй знак подстановкой абсциссы вершины.'
+    },
+    {
+      title: 'Наибольшее и наименьшее значения на отрезке', section: 'Функции', nums: [8, 12, 18],
+      body: 'Для непрерывной на отрезке функции запиши оба конца. Добавь внутренние точки, в которых производная равна нулю или не существует. Вычисли значения функции во всех полученных точках и сравни их.\n\nОсновные производные для натурального n таковы. (xⁿ)′ = nxⁿ⁻¹, (sin x)′ = cos x, (cos x)′ = −sin x, (eˣ)′ = eˣ, (ln x)′ = 1/x при x > 0. Производная константы равна нулю.\n\nДля произведения (uv)′ = u′v + uv′. Для частного (u/v)′ = (u′v − uv′)/v² при v ≠ 0. У сложной функции производную внешней части умножают на производную внутренней. Например, (sin 3x)′ = 3 cos 3x.',
+      example: 'Для f(x) = x³ − 3x на [0, 3] производная равна 3(x − 1)(x + 1). Внутри лежит только x = 1. Значения f(0) = 0, f(1) = −2, f(3) = 18. Минимальное значение −2, максимальное 18.',
+      pitfall: 'Точка минимума — аргумент x, минимальное значение — число f(x). Сверь формулировку вопроса перед записью ответа.'
+    },
+    {
+      title: 'Единичная окружность и формулы углов', section: 'Тригонометрия', nums: [1, 7, 13],
+      body: 'Положительный угол отсчитывают от правого конца горизонтального диаметра против часовой стрелки. Координаты точки поворота — (cos x, sin x), поэтому cos² x + sin² x = 1. Тангенс равен sin x / cos x при cos x ≠ 0. Полный оборот равен 2π радиан, или 360°.\n\nДля углов 0, π/6, π/4, π/3, π/2 значения синуса по порядку равны 0, 1/2, √2/2, √3/2, 1. Для косинуса читай тот же ряд в обратную сторону. В других четвертях знак определяй по нужной координате точки.\n\nФормулы сложения дают sin(u + v) = sin u cos v + cos u sin v и cos(u + v) = cos u cos v − sin u sin v. При u = v получаем sin 2u = 2 sin u cos u и cos 2u = cos² u − sin² u = 1 − 2 sin² u = 2 cos² u − 1.',
+      example: 'Угол 7π/6 больше π на π/6. Точка лежит в третьей четверти, где обе координаты отрицательны. Поэтому cos(7π/6) = −√3/2, sin(7π/6) = −1/2.',
+      pitfall: 'Из sin² x = 1/4 следуют два возможных значения синуса. Знак можно выбрать только по дополнительному условию.'
+    },
+    {
+      title: 'Серии корней и отбор на отрезке', section: 'Тригонометрия', nums: [6, 13],
+      body: 'Приведи уравнение к произведению или введи замену. Для t = sin x и t = cos x оставь только значения из [−1, 1]. Если выражение стоит в знаменателе, запиши его запрещённые значения до преобразований.\n\nПри |a| ≤ 1 уравнение cos x = a даёт x = ±arccos a + 2πk. Для sin x = a получаются x = arcsin a + 2πk и x = π − arcsin a + 2πk. Для tg x = a достаточно x = arctg a + πk. Здесь и далее k — любое целое. Одинаковые серии запиши один раз.\n\nДля каждой серии x = α + Tk при T > 0 реши двойное неравенство L ≤ α + Tk ≤ R. Возьми целые k между полученными границами, включая допустимые концы. Подставь их, убери повторы и упорядочь корни.',
+      example: 'Для cos 2x = 0 имеем 2x = π/2 + πk, значит, x = π/4 + πk/2. На [−π/4, π] выполняется −1 ≤ k ≤ 3/2. При k = −1, 0, 1 получаем −π/4, π/4, 3π/4.',
+      pitfall: 'Когда делишь 2x на 2, раздели на 2 и постоянную часть, и шаг серии. Иначе потеряешь каждый второй корень.'
+    },
+    {
+      title: 'Перпендикулярность и сечения в пространстве', section: 'Геометрия', nums: [3, 14],
+      body: 'Чтобы доказать перпендикулярность прямой плоскости, найди в этой плоскости две пересекающиеся прямые, перпендикулярные данной. Плоскость, содержащая перпендикуляр к другой плоскости, перпендикулярна ей.\n\nУгол между наклонной и плоскостью — угол между наклонной и её ортогональной проекцией на плоскость. Для двугранного угла проведи в каждой грани из одной точки ребра луч, перпендикулярный ребру и направленный внутрь грани. Угол между лучами даст линейный угол двугранного угла.\n\nПри построении сечения сначала соединяй отмеченные точки на одной грани. Следы секущей плоскости на параллельных гранях параллельны, если она пересекает обе грани по прямым. Проследи, чтобы получился замкнутый многоугольник, и докажи свойства его сторон и углов.',
+      example: 'В прямоугольном параллелепипеде основание имеет стороны 6 и 8, высота равна 10. Диагональ основания равна 10. Это проекция пространственной диагонали. В полученном прямоугольном треугольнике катеты равны, значит, угол диагонали с основанием равен 45°.',
+      pitfall: 'На плоском рисунке скрещивающиеся прямые могут выглядеть пересекающимися. Для признака перпендикулярности нужна пара прямых, которые действительно пересекаются в выбранной плоскости.'
+    },
+    {
+      title: 'Метод интервалов и монотонность', section: 'Алгебра', nums: [9, 15, 18],
+      body: 'Сначала укажи допустимые значения. Перенеси все слагаемые в одну часть и приведи дроби к общему знаменателю. Отметь на оси нули числителя, нули знаменателя и границы области определения.\n\nНа каждом оставшемся промежутке проверь знак в одной удобной точке, если выражение непрерывно и не обращается в ноль. При переходе через корень чётной кратности знак соответствующего множителя сохраняется. В нестрогом неравенстве включи допустимые нули числителя.\n\nФункции aˣ и logₐ x возрастают при a > 1 и убывают при 0 < a < 1. В первом случае сравнение аргументов сохраняет знак неравенства, во втором меняет его на обратный. У логарифмов проверь положительность обоих аргументов.',
+      example: 'Решим (x − 2)²/(x + 4) ≤ 0. Числитель положителен всюду, кроме x = 2, а знаменатель отрицателен при x < −4. Получаем (−∞, −4) ∪ {2}. Точка −4 запрещена.',
+      pitfall: 'Умножение на знаменатель неизвестного знака может изменить направление неравенства. Можно умножить на его квадрат в пределах области определения.'
+    },
+    {
+      title: 'Кредит, вклад и остаток долга', section: 'Модели и расчёты', nums: [9, 10, 16],
+      body: 'Нарисуй шкалу времени и зафиксируй порядок событий. Если на остаток D начисляют p процентов, а затем вносят платёж A, новый долг равен D · (1 + p/100) − A. Для вклада без пополнений за n одинаковых периодов при капитализации получится D · (1 + p/100)ⁿ.\n\nЕсли основной долг S уменьшается на одну и ту же сумму за n периодов, то эта сумма равна S/n. Платёж состоит из неё и процентов на долг в начале периода. Начальные остатки образуют арифметическую прогрессию от S до S/n. Их сумма равна n(S + S/n)/2.\n\nЕсли равны именно платежи, последовательно выражай остатки через одно и то же A. После последнего платежа долг должен равняться нулю. Переплата по кредиту без других расходов равна сумме платежей за вычетом исходной суммы кредита.',
+      example: 'Долг 90 тысяч гасят равными долями основного долга за три периода под 4% за период. Перед начислениями остаётся 90, 60 и 30 тысяч. Всего процентов 0,04 · 180 = 7,2 тысячи. Первый платёж равен 30 + 3,6 = 33,6 тысячи.',
+      pitfall: 'Равные доли основного долга и равные платежи дают разные графики. Проверь, какую величину условие делает постоянной.'
+    },
+    {
+      title: 'Окружность и доказательство подобия', section: 'Геометрия', nums: [1, 17],
+      body: 'Вписанный угол равен половине градусной меры дуги между его сторонами, которая не содержит вершину. Углы, опирающиеся на одну хорду с одной стороны от неё, равны. Если вершины лежат по разные стороны хорды, сумма углов равна 180°. Касательная перпендикулярна радиусу в точке касания.\n\nДля подобия треугольников достаточно двух пар равных углов. Запиши вершины в соответствующем порядке. При коэффициенте подобия k отношения соответствующих длин равны k, а отношение площадей равно k².\n\nЕсли хорды AB и CD пересекаются внутри круга в точке P, то PA · PB = PC · PD. Для касательной PT и секущей PAB из внешней точки P верно PT² = PA · PB. В последней формуле оба расстояния отсчитываются от P.',
+      example: 'Пусть хорды AB и CD пересекаются в P. У треугольников APC и DPB углы при P вертикальные, а углы PAC и PDB опираются на одну дугу BC. Из подобия PA/PD = PC/PB. При PA = 3, PB = 8, PC = 4 получаем PD = 6.',
+      pitfall: 'В доказательстве явно назови дугу или отметь, где лежат вершины относительно хорды. Равенство углов по одному лишь виду чертежа не следует.'
+    },
+    {
+      title: 'Параметр и число различных решений', section: 'Алгебра', nums: [11, 12, 18],
+      body: 'Для уравнения f(x) = a число корней равно числу пересечений графика с горизонталью y = a. Отметь значения функции в экстремумах, на концах промежутков и у разрывов. Разбери промежутки между такими уровнями и сами уровни. Учитывай выколотые точки и участки постоянства.\n\nЕсли получено квадратное уравнение, отдельно проверь обнуление старшего коэффициента. Когда он отличен от нуля, знак дискриминанта даёт число действительных корней до учёта ограничений.\n\nПосле замены t = |x| или t = x² у каждого t > 0 два прообраза, у t = 0 один, у t < 0 ни одного. Если в исходном уравнении есть другие ограничения, проверь каждый прообраз отдельно.',
+      example: 'Сколько корней у ||x| − 3| = a? При a < 0 корней нет. Для a ≥ 0 получаем |x| = 3 ± a. При a = 0 ветви совпадают и дают два корня. При 0 < a < 3 корней четыре, при a = 3 их три, при a > 3 остаются два.',
+      pitfall: 'В точке касания два корня могут совпасть. При подсчёте различных решений такая точка считается один раз.'
+    },
+    {
+      title: 'Остатки, оценка и пример', section: 'Целые числа', nums: [19],
+      body: 'Любое целое число можно записать как mq + r, где m — натуральный модуль, q — целое, а 0 ≤ r < m. Остатки суммы и произведения можно считать по остаткам слагаемых и множителей. Для задач на чётность подойдёт m = 2, для квадратов часто полезны m = 4 или m = 8.\n\nЕсли нужно исключить возможность, найди свойство, которое обязано сохраняться, или рассмотри все допустимые остатки. Например, квадрат целого числа даёт остаток 0 или 1 при делении на 4. Сумма двух квадратов не даст остатка 3.\n\nДля доказательства максимума нужны две части. Сначала покажи, почему большего результата добиться нельзя. Затем построй допустимый пример, на котором достигается граница. Для минимума порядок рассуждений тот же, меняется направление оценки.',
+      example: 'Сколько чисел от 1 до 17 можно взять без двух соседних? В парах (1, 2), (3, 4), …, (15, 16) допустимо не более одного числа, ещё можно взять 17. Верхняя граница равна 9. Все девять нечётных чисел подходят, значит, максимум равен 9.',
+      pitfall: 'При построении примера проверь все требования, включая различность чисел, границы диапазона и ограничения на любые пары.'
+    }
+  ];
+
+  const number = (prompt, answer, explain) => ({kind: 'number', prompt, answer, explain});
+  const build = (prompt, parts, answer, explain) => ({kind: 'build', prompt, parts, answer, explain});
+  const choice = (prompt, options, answer, explain) => ({kind: 'choice', prompt, options, answer, explain});
+  const graph = (prompt, a, b, c, answer, explain) => ({kind: 'graph', prompt, graph: {a, b, c}, answer, explain});
+
+  const arithmetic = [
+    number('Сколько будет 48 · 25?', '1200', 'Умножь 48 на 100 и раздели на 4.'),
+    number('Вычисли 99 · 37.', '3663', 'Из 3700 вычти одну группу из 37.'),
+    number('Вычисли 63² − 37².', '2600', 'Разность квадратов равна (63 − 37)(63 + 37) = 26 · 100.'),
+    number('Найди квадрат числа 31.', '961', 'Раскрой (30 + 1)² = 900 + 60 + 1.'),
+    number('Вычисли 19 · 21.', '399', 'Это (20 − 1)(20 + 1) = 400 − 1.'),
+    number('Сколько будет 7,5 · 0,04?', '0,3', 'Умножь 7,5 на 4 и раздели на 100.'),
+    number('Раздели 5,4 на 0,09.', '60', 'Умножь оба числа на 100. Получится 540/9.'),
+    number('Найди 7/8 от 96.', '84', 'Одна восьмая — 12, семь таких частей — 84.'),
+    number('Вычисли 5/6 − 7/12. Запиши десятичную дробь.', '0,25', 'Разность равна (10 − 7)/12 = 1/4.'),
+    number('Вычисли (3/5) : (9/10). Ответ умножь на 12.', '8', 'Умножение на обратную дробь даёт (3/5) · (10/9) = 2/3. Две трети от 12 равны 8.'),
+    number('Сколько процентов составляет 21 от 84?', '25', '21 — четверть от 84. Одна четверть равна 25%.'),
+    number('Найди 15% от 260.', '39', 'Сложи 10% и 5% от 260. Получится 26 + 13.'),
+    number('После скидки 20% цена стала 560 рублей. Сколько рублей стоил товар раньше?', '700', 'За 80% заплатили 560. Значит, за 10% пришлось бы заплатить 70.'),
+    number('Число 500 увеличили на 10%, затем результат уменьшили на 10%. Что получилось?', '495', 'После увеличения получится 550. Теперь вычти 55.'),
+    number('Вычисли (−3)³ + (−3)².', '-18', 'Куб отрицателен, квадрат положителен. Сумма равна −27 + 9.'),
+    number('Найди √(17² − 15²).', '8', 'Под корнем (17 − 15)(17 + 15) = 64.'),
+    number('Вычисли √50 · √8.', '20', 'Оба множителя неотрицательны. Под общим корнем получим 400.'),
+    number('Сколько будет 2⁷ · 2⁻⁴?', '8', 'Сумма показателей 7 − 4 = 3. Два в кубе равно 8.'),
+    number('Вычисли 4³/2⁸.', '0,25', 'Числитель равен 2⁶. После сокращения останется 1/2².'),
+    number('Найди log₃(1/81).', '-4', 'Поскольку 81 = 3⁴, получаем 1/81 = 3⁻⁴.'),
+    number('Вычисли log₂ 40 − log₂ 5.', '3', 'Логарифм отношения 40/5 равен log₂ 8 = 3.'),
+    number('Чему равно 4 cos(2π/3)?', '-2', 'Угол равен 120°. Косинус во второй четверти отрицателен и равен −1/2.'),
+    number('Вычисли 6 sin²(π/4).', '3', 'Квадрат √2/2 равен 1/2. Умножь на 6.'),
+    number('Найди сумму целых чисел от 1 до 20 включительно.', '210', 'Составь 10 пар с суммой 21 в каждой.'),
+    number('Какой остаток даёт 10³ + 1 при делении на 9?', '2', 'У числа 10 остаток 1. У куба остаток тоже 1, прибавь ещё 1.'),
+    number('Сколько секунд в 0,35 часа?', '1260', 'В часе 3600 секунд. Возьми 35 сотых от 3600.'),
+    number('Переведи 54 км/ч в м/с.', '15', 'Раздели 54 на 3,6 или умножь на 10 и раздели на 36.'),
+    number('Сколько различных пар можно составить из шести человек без учёта порядка?', '15', 'У первого есть 5 партнёров. В числе 6 · 5 каждая пара учтена дважды.'),
+    number('Вероятность попадания равна 0,82. Чему равна вероятность промаха при одном выстреле?', '0,18', 'Промах и попадание дополняют друг друга до единицы.'),
+    number('Найди скалярное произведение (−2, 5) и (7, 3).', '1', 'Сложи произведения соответствующих координат. Получится −14 + 15.')
+  ];
+
+  const steps = [
+    build('Восстанови решение √(x + 6) = x через систему с ограничением на правую часть.',
+      ['После переноса получаем (x − 3)(x + 2) = 0.', 'Из двух кандидатов оставляем x = 3, так как −2 < 0.', 'Требуем x ≥ 0 и возводим обе части в квадрат. Получаем x + 6 = x².', 'Приравниваем множители к нулю. Получаем 3 и −2.', 'Оба корня подходят, потому что подкоренное выражение положительно.'],
+      [2, 0, 3, 1], 'Ограничение x ≥ 0 исключает отрицательный корень квадратного уравнения.'),
+    build('Собери решение 2ˣ⁺¹ + 2ˣ = 48 с вынесением общего множителя.',
+      ['Получаем 2ˣ = 16.', 'Переписываем первое слагаемое как 2 · 2ˣ.', 'Сравниваем показатели в 2ˣ = 2⁴ и получаем x = 4.', 'Выносим 2ˣ и получаем (2 + 1) · 2ˣ = 48.', 'Складываем показатели двух слагаемых.'],
+      [1, 3, 0, 2], 'Сумма трёх одинаковых степеней в три раза больше одной степени.'),
+    build('Найди вероятность хотя бы одного успеха за три независимые попытки с вероятностью успеха 0,4. Начни с выбора противоположного события.',
+      ['Вычитаем из единицы и получаем 0,784.', 'Умножаем вероятности трёх неудач. Получаем 0,6³ = 0,216.', 'Считаем вероятность события «три неудачи».', 'Одна неудача имеет вероятность 1 − 0,4 = 0,6.', 'Складываем три вероятности успеха.'],
+      [2, 3, 1, 0], 'В противоположном событии нет ни одного успеха. Умножение допустимо по независимости.'),
+    build('Восстанови решение cos x · (2 sin x − 3) = 0 на [0, 2π] через разбор обоих множителей.',
+      ['У второго уравнения нет корней, так как 1,5 > 1.', 'На данном отрезке годятся k = 0 и 1. Ответ — π/2 и 3π/2.', 'Приравниваем множители к нулю. Получаем cos x = 0 или sin x = 1,5.', 'Для единственного оставшегося уравнения пишем x = π/2 + πk, k — целое.', 'Делим обе части на cos x.'],
+      [2, 0, 3, 1], 'Значения синуса не превосходят 1. Деление на косинус уничтожило бы все решения.'),
+    build('Расположи действия для нахождения минимума f(x) = x² − 6x + 11 на [1, 5] с помощью производной.',
+      ['Сравниваем три значения. Наименьшее равно 2.', 'Приравниваем найденную производную к нулю. Из 2x − 6 = 0 находим внутреннюю точку x = 3.', 'Вычисляем производную f′(x) = 2x − 6.', 'К найденной точке добавляем концы и считаем f(1) = 6, f(3) = 2, f(5) = 6.'],
+      [2, 1, 3, 0], 'Минимальное значение равно 2, оно достигается при x = 3.'),
+    build('Восстанови решение (x + 1)/(x − 5) > 0 методом интервалов.',
+      ['Берём промежутки с плюсом. Ответ — (−∞, −1) ∪ (5, +∞).', 'Отмечаем −1 и 5 на прямой, получаем три промежутка.', 'Находим нуль числителя −1 и запрещённое значение 5.', 'В трёх промежутках проверяем точки −2, 0 и 6. Знаки слева направо — плюс, минус, плюс.', 'Включаем 5, так как справа от него знак положительный.'],
+      [2, 1, 3, 0], 'У дроби положительный знак, когда знаки числителя и знаменателя совпадают. Обе границы исключены.'),
+    build('Собери расчёт второго платежа по кредиту 120 тысяч под 5% за период. Основной долг гасят тремя равными долями, проценты начисляют до платежа.',
+      ['На этот остаток начисляют 80 · 0,05 = 4 тысячи.', 'Прибавляем проценты к доле основного долга и получаем 44 тысячи.', 'После первого платежа остаётся 120 − 40 = 80 тысяч долга.', 'Определяем долю основного долга. Она равна 120/3 = 40 тысяч.', 'Во втором периоде снова начисляют проценты на 120 тысяч.'],
+      [3, 2, 0, 1], 'Второе начисление зависит от остатка после первого платежа.'),
+    build('Восстанови доказательство того, что квадрат нечётного числа даёт остаток 1 при делении на 8. Начни с записи числа через целое k.',
+      ['Заменяем k(k + 1) на 2m. Тогда квадрат равен 8m + 1, что и требовалось.', 'Раскрываем квадрат и выносим 4. Получаем n² = 4k(k + 1) + 1.', 'Записываем n = 2k + 1.', 'Среди соседних k и k + 1 есть чётное, значит, их произведение равно 2m для некоторого целого m.'],
+      [2, 1, 3, 0], 'Именно чётность произведения соседних чисел даёт дополнительный множитель 2.')
+  ];
+
+  const errors = [
+    choice('Вычислили √((3 − 8)²) = 3 − 8 = −5. Как исправить первый переход?',
+      ['Убрать скобки и возвести в квадрат только 8', 'Взять |3 − 8|, получится 5', 'Выписать сразу два ответа ±5'], 1, 'Значение арифметического квадратного корня всегда неотрицательно.'),
+    choice('В уравнении x(x − 7) = 2x обе части разделили на x и получили единственный ответ 9. Что пропустили?',
+      ['Нужно было ещё проверить x = 7', 'У правой части неверный знак', 'При x = 0 обе части равны нулю'], 2, 'После переноса получаем x(x − 9) = 0. Деление на x оставило только второй корень.'),
+    choice('Для logₐ(x − 1) > logₐ 3 при a = 0,5 получили x > 4. Какой ответ верен?',
+      ['1 < x < 4', 'x < 4', 'x ≥ 4'], 0, 'Логарифмическая функция с основанием 0,5 убывает. Поэтому 0 < x − 1 < 3.'),
+    choice('В ящике 3 красных и 5 синих шаров. Для двух красных подряд без возвращения записали (3/8)². Как заменить второй множитель?',
+      ['На 3/7', 'На 2/7', 'На 2/8'], 1, 'После первого красного в ящике остаются два красных шара из семи.'),
+    choice('Ученик отметил максимум f в точке, где график f′ пересекает ось x снизу вверх. Что в этой точке у дифференцируемой функции f?',
+      ['Максимум, потому что f′ растёт', 'Обязательно нуль функции', 'Минимум, потому что убывание сменяется возрастанием'], 2, 'Слева производная отрицательна, справа положительна. Высота самого графика f неизвестна.'),
+    choice('Из sin x = −1/2 записали только x = −π/6 + 2πk для целых k. Какая ещё серия нужна?',
+      ['x = π/6 + 2πk', 'x = 7π/6 + 2πk', 'x = 11π/6 + 2πk'], 1, 'В третьей четверти подходит 7π/6. Серия от 11π/6 повторяет уже записанную при другом k.'),
+    choice('В основании конуса круг радиуса 5. Образующая равна 13. Для объёма прямого кругового конуса записали 25π · 13/3. Чем заменить 13?',
+      ['Высотой √(13² − 5²) = 12', 'Диаметром 10', 'Суммой радиуса и образующей 18'], 0, 'Радиус, высота и образующая образуют прямоугольный треугольник. В объёме участвует высота.'),
+    choice('При решении (a − 1)x² + 2x − 4 = 0 для всех a применили формулу корней квадратного уравнения. Какой случай разобрать отдельно?',
+      ['a = 0, тогда пропадает свободный член', 'a = 2, тогда уравнение линейное', 'a = 1, тогда остаётся 2x − 4 = 0'], 2, 'При a = 1 старший коэффициент равен нулю. Линейное уравнение даёт x = 2.'),
+    choice('После повышения цены на 25% её уменьшили на 25% и объявили исходной. Как проверить вывод?',
+      ['Сложить проценты с учётом знака', 'Перемножить 1,25 и 0,75, получится 0,9375', 'Разделить 1,25 на 0,75, получится больше 1'], 1, 'Второе изменение считают от повышенной цены. В итоге осталось 93,75% первоначальной цены.'),
+    choice('Нашли допустимый набор из 12 чисел и сделали вывод, что 12 — максимум. Какого довода не хватает?',
+      ['Нужно доказать невозможность любого большего набора', 'Нужно найти другой набор из 12 чисел', 'Нужно упорядочить найденные числа по возрастанию'], 0, 'Пример показывает достижимость 12. Для максимума нужна также верхняя оценка.')
+  ];
+  const graphs = [
+    graph('При каком x прямая пересекает ось абсцисс?', 0, 2, -4, '2', 'На оси абсцисс y = 0. Курсор показывает точку (2, 0).'),
+    graph('Чему равно значение функции при x = −3?', 0, -1, 2, '5', 'Поставь точку над отметкой −3. Её ордината равна 5.'),
+    graph('Найди угловой коэффициент прямой.', 0, -2, -1, '-2', 'От (−1, 1) до (0, −1) смещение вправо равно 1, вниз — 2. Отношение изменений равно −2.'),
+    graph('Укажи абсциссу вершины параболы.', 1, 4, 1, '-2', 'Самая низкая точка имеет координаты (−2, −3). Абсцисса — первое число.'),
+    graph('Какое наибольшее значение принимает функция?', -1, 2, 3, '4', 'Ветви направлены вниз. Вершина (1, 4) расположена выше всех остальных точек.'),
+    graph('Найди больший из двух нулей функции.', 1, -2, -3, '3', 'График пересекает ось x при −1 и 3. Правее расположена точка (3, 0).'),
+    graph('При скольких целых x на отрезке [−3, 3] функция строго положительна?', -1, 0, 4, '3', 'Нули равны −2 и 2. Строго между ними лежат три целых числа — −1, 0 и 1.'),
+    graph('На графике изображена производная f′. В какой точке функция f имеет минимум?', 0, 1, 3, '-3', 'Слева от −3 производная отрицательна, справа положительна. Убывание f сменяется возрастанием.'),
+    graph('При каком значении a прямая y = a имеет ровно одну общую точку с параболой?', 1, -4, 5, '1', 'Горизонталь через вершину (2, 1) касается параболы. Выше будет две точки, ниже ни одной.'),
+    graph('Найди наименьшее значение функции на отрезке [−2, 1].', -1, -2, 2, '-1', 'Вершина (−1, 3) даёт максимум. На концах получаем 2 и −1. Меньшее из этих значений равно −1.')
+  ];
+
+  // Все координаты и подписи чертежей заданы здесь. Цветом выделена вспомогательная линия.
+  const contour = d => `<path d="${d}" stroke="#17685a" stroke-width="2.6" fill="#e1f3eb" stroke-linejoin="round"/>`;
+  const line = (d, dashed = false) => `<path d="${d}" stroke="#a7491c" stroke-width="2.1" fill="none" stroke-linejoin="round"${dashed ? ' stroke-dasharray="6 4"' : ''}/>`;
+  const dot = (x, y) => `<circle cx="${x}" cy="${y}" r="3.3" fill="#153f3d"/>`;
+  const label = (x, y, text) => `<text x="${x}" y="${y}" text-anchor="middle" fill="#153f3d" font-size="17" font-weight="600">${text}</text>`;
+  function geometry(prompt, title, shapes, labels, answer, explain) {
+    const svg = `<svg viewBox="0 0 340 226" role="img" aria-label="${title}"><title>${title}</title>${shapes}${labels.map(p => label(...p)).join('')}</svg>`;
+    return {kind: 'geometry', prompt, svg, answer, explain};
+  }
+
+  const drawings = [
+    geometry('В прямоугольном треугольнике ABC катеты AC и BC равны 15 и 20. Найди длину AB.',
+      'Прямой угол при C. Катеты 15 и 20, гипотенуза неизвестна.',
+      contour('M78 32V185H282Z') + line('M78 169H94V185'),
+      [[66,26,'A'],[298,191,'B'],[66,204,'C'],[57,115,'15'],[180,208,'20'],[197,98,'?']],
+      '25', 'По теореме Пифагора AB² = 15² + 20² = 625. Длина AB равна 25.'),
+    geometry('У трапеции ABCD основания AD = 18 и BC = 10, высота BH = 8. Найди площадь.',
+      'Трапеция с основаниями 18 и 10. Из B проведена высота BH длиной 8.',
+      contour('M35 175L95 55H245L305 175Z') + line('M95 55V175', true) + line('M95 162H108V175'),
+      [[23,182,'A'],[84,43,'B'],[255,43,'C'],[318,182,'D'],[95,198,'H'],[170,43,'10'],[176,198,'18'],[112,120,'8']],
+      '112', 'Средняя линия равна (10 + 18)/2 = 14. Умножаем её на высоту и получаем 112.'),
+    geometry('В треугольнике ABC точки M и N — середины AB и AC. Длина MN равна 11. Найди BC.',
+      'Отрезок MN соединяет середины боковых сторон треугольника, MN равно 11.',
+      contour('M150 31L38 189H302Z') + line('M94 110H226') + line('M116 66l12 8 M60 145l12 8 M182 64l-10 10 M188 70l-10 10 M258 143l-10 10 M264 149l-10 10'),
+      [[150,22,'A'],[25,197,'B'],[315,197,'C'],[78,111,'M'],[242,111,'N'],[160,100,'11'],[170,211,'?']],
+      '22', 'Средняя линия параллельна третьей стороне и вдвое короче неё. Значит, BC = 2 · 11.'),
+    geometry('Из P к окружности с центром O проведена касательная PT. Известно, что OP = 17 и OT = 8. Найди PT.',
+      'Касательная PT перпендикулярна радиусу OT. Радиус равен 8, отрезок OP равен 17.',
+      '<circle cx="102" cy="111" r="80" fill="#e1f3eb" stroke="#17685a" stroke-width="2.6"/>' +
+        line('M102 111V191H252Z') + line('M102 178H115V191') + dot(102,111) + dot(102,191) + dot(252,191),
+      [[89,104,'O'],[101,213,'T'],[267,199,'P'],[86,157,'8'],[193,143,'17'],[177,213,'?']],
+      '15', 'Угол OTP прямой. По теореме Пифагора PT² = 17² − 8² = 225, поэтому PT = 15.'),
+    geometry('В параллелограмме ABCD основание AD равно 16, высота BH равна 9. Найди площадь треугольника ABD.',
+      'Диагональ BD делит параллелограмм на два треугольника. BH — высота к AD.',
+      contour('M32 174L96 57H304L240 174Z') +
+        '<path d="M32 174L96 57L240 174Z" fill="#ade3c9" stroke="#17685a" stroke-width="2.6"/>' +
+        line('M96 57V174', true) + line('M96 161H109V174'),
+      [[21,181,'A'],[85,46,'B'],[315,51,'C'],[251,181,'D'],[96,198,'H'],[112,124,'9'],[158,198,'16']],
+      '72', 'У треугольника ABD то же основание и та же высота, что у параллелограмма. Его площадь равна 16 · 9/2 = 72.'),
+    geometry('Прямой круговой конус имеет высоту SO = 12 и радиус OA = 9. Найди длину образующей SA.',
+      'Конус с вершиной S. Высота SO равна 12, радиус OA равен 9, образующая SA неизвестна.',
+      '<path d="M62 172L170 28L278 172A108 28 0 0 1 62 172Z" fill="#e1f3eb" stroke="#17685a" stroke-width="2.6"/>' +
+        '<path d="M62 172A108 28 0 0 1 278 172" fill="none" stroke="#17685a" stroke-width="1.7" stroke-dasharray="5 4"/>' +
+        line('M170 28V172H278', true) + line('M170 159H183V172') + dot(170,172),
+      [[170,21,'S'],[157,188,'O'],[293,178,'A'],[150,117,'12'],[220,165,'9'],[246,103,'?']],
+      '15', 'Высота перпендикулярна основанию. В прямоугольном треугольнике SOA гипотенуза SA равна √(12² + 9²) = 15.'),
+    geometry('Измерения прямоугольного параллелепипеда равны 8, 6 и 5. Найди его объём.',
+      'Прямоугольный параллелепипед. Стороны основания 8 и 6, высота 5.',
+      contour('M46 83L126 34H294V139L214 188H46Z') +
+        '<path d="M46 83H214V188H46Z" fill="#c6eadc" stroke="#17685a" stroke-width="2.6"/>' +
+        '<path d="M214 83L294 34" stroke="#17685a" stroke-width="2.6"/>' + line('M46 188L126 139H294M126 139V34', true),
+      [[130,210,'8'],[271,184,'6'],[28,141,'5']],
+      '240', 'Площадь основания равна 8 · 6 = 48. Умножаем её на высоту 5 и получаем 240.'),
+    geometry('Хорды AB и CD пересекаются в P. Даны AP = 4, PB = 16 и CP = 8. Найди PD.',
+      'Внутри окружности пересекаются хорды AB и CD. Части первой хорды 4 и 16, одной из частей второй задана длина 8.',
+      '<circle cx="170" cy="112" r="90" fill="#e1f3eb" stroke="#17685a" stroke-width="2.6"/>' +
+        line('M80 112H260M116 40V184') + dot(116,112),
+      [[65,118,'A'],[275,118,'B'],[104,32,'C'],[104,202,'D'],[132,133,'P'],[98,103,'4'],[188,103,'16'],[131,79,'8'],[131,166,'?']],
+      '8', 'Произведения отрезков пересекающихся хорд равны. Из 4 · 16 = 8 · PD получаем PD = 8.')
+  ];
+  const formulas = [
+    choice('Как найти сторону c треугольника, если даны стороны a, b и угол γ между ними?',
+      ['c² = a² + b² − 2ab cos γ', 'c² = a² + b² − ab cos γ', 'c² = a² + b² − 2ab sin γ'], 0,
+      'По теореме косинусов из суммы квадратов вычитают удвоенное произведение сторон и косинуса угла между ними. При γ = 90° остаётся теорема Пифагора.'),
+    choice('В треугольнике сторона a лежит против угла α. Какая формула связывает их с радиусом описанной окружности R?',
+      ['a = R sin α', 'a = 2R cos α', 'a = 2R sin α'], 2,
+      'По теореме синусов a/sin α = 2R. При α = 90° сторона a становится диаметром.'),
+    choice('Векторы u и v ненулевые. Как выразить косинус угла между ними?',
+      ['(u · v)/(|u| + |v|)', '(u · v)/(|u| · |v|)', '|u| · |v| − u · v'], 1,
+      'Из u · v = |u| · |v| · cos α раздели обе части на произведение длин.'),
+    choice('Как выразить объём пирамиды через площадь основания S и высоту h?',
+      ['Sh', 'Sh/2', 'Sh/3'], 2,
+      'При той же высоте и той же площади основания объём пирамиды составляет треть объёма призмы.'),
+    choice('Какая формула для вероятности объединения верна для любых двух событий A и B?',
+      ['P(A) + P(B) − P(A и B)', 'P(A) + P(B)', 'P(A) · P(B)'], 0,
+      'Общие исходы при сложении учтены дважды. Простая сумма верна для несовместимых событий.'),
+    choice('Какая формула равна cos 2x при любом x?',
+      ['2 sin x cos x', '2 cos² x − 1', '1 − 2 cos² x'], 1,
+      'В выражении cos² x − sin² x замени sin² x на 1 − cos² x.'),
+    choice('Как раскрыть sin(u − v)?',
+      ['sin u cos v − cos u sin v', 'sin u sin v − cos u cos v', 'sin u cos v + cos u sin v'], 0,
+      'Подставь −v в формулу синуса суммы и учти чётность косинуса и нечётность синуса.'),
+    choice('Какая запись равна logₐ(u/v) при a > 0, a ≠ 1, u > 0 и v > 0?',
+      ['logₐ u / logₐ v', 'logₐ v − logₐ u', 'logₐ u − logₐ v'], 2,
+      'Деление степеней приводит к вычитанию показателей. Первым идёт логарифм числителя.'),
+    choice('Как записать касательную к графику дифференцируемой функции в точке с абсциссой t?',
+      ['y = f′(t)x + f(t)', 'y = f(t) + f′(t)(x − t)', 'y = f′(t) + f(t)(x − t)'], 1,
+      'Касательная проходит через (t, f(t)) и имеет наклон f′(t). Эти два условия определяют прямую.'),
+    choice('Какая производная у функции f(x) = (2x − 1)⁵?',
+      ['10(2x − 1)⁴', '5(2x − 1)⁴', '10(2x − 1)⁵'], 0,
+      'Производную пятой степени умножь на производную внутреннего выражения, равную 2.'),
+    choice('Как найти сумму первых n членов арифметической прогрессии с первым членом a₁ и последним aₙ?',
+      ['n(aₙ − a₁)/2', '(a₁ + aₙ)/n', 'n(a₁ + aₙ)/2'], 2,
+      'Запиши ряд в прямом и обратном порядке. В каждом столбце сумма a₁ + aₙ, а вся сумма посчитана дважды.'),
+    choice('На остаток долга D начислили p процентов и затем вычли платёж A. Какая запись даёт новый остаток?',
+      ['(D − A)(1 + p/100)', 'D(1 + p/100) − A', 'D · p/100 − A'], 1,
+      'Сначала к D добавляют D · p/100. Только после этого вычитают платёж A.')
+  ];
+
+  const tools = [
+    {id: 'mental', title: 'Устный счёт', description: 'Считай без калькулятора. В разборе каждого примера есть короткий способ вычисления.',
+      nums: [2, 4, 5, 7, 9, 10, 16, 19], items: arithmetic},
+    {id: 'steps', title: 'Восстанови решение', description: 'Собери доказательство или расчёт по шагам. Оставь в стороне лишние действия.',
+      nums: [5, 6, 12, 13, 15, 16, 19], items: steps},
+    {id: 'errors', title: 'Найди ошибку', description: 'Проверь чужое рассуждение и выбери, как исправить неверный переход или вывод.',
+      nums: [3, 5, 6, 7, 8, 10, 13, 15, 18, 19], items: errors},
+    {id: 'graphs', title: 'Графики функций', description: 'Перемещай точку по графику. Найди нули, наклон прямой, экстремумы и точки касания.',
+      nums: [8, 11, 12, 18], items: graphs},
+    {id: 'geometry', title: 'Геометрия с чертежами', description: 'Определи, какие отрезки и углы связаны. Вычисли длину, площадь или объём по данным чертежа.',
+      nums: [1, 3, 14, 17], items: drawings},
+    {id: 'formulas', title: 'Вспомни формулу', description: 'Выбери верное равенство и проверь, почему оно работает и при каких условиях.',
+      nums: [1, 2, 3, 5, 7, 8, 12, 13, 16, 17, 19], items: formulas}
+  ];
+  window.LABS.math = {articles, tools};
+})();
+
+;
+function paintTimer(r){
+ const left=clockLeft(r);
+ $('#timer').textContent=duration(left);
+ const at=[1,5,10,30].find(m=>left<=m*60&&r.limit>m*60);
+ const msg=at?(at===1?'Последняя минута':at<=5?'Проверь пропуски':at===10?'Вернись к флажкам':'Не больше 30 минут'):'';
+ if($('#clockNote').textContent!==msg)$('#clockNote').textContent=msg;
+ $('.clockBox').classList.toggle('urgent',!!at);
+}
+function examControls(r,row){
+ const next=r.rows.map((v,i)=>i).slice(r.index+1).concat(Array.from({length:r.index},(_,i)=>i)).find(i=>r.rows[i].flagged);
+ return `<div class="examRibbon"><div class="buttons">${btn('flag',icon('flag')+(row.flagged?'Снять флажок':'Отметить'),row.flagged?'marked':'soft',`aria-pressed="${!!row.flagged}"`)}
+ ${next!=null?btn('jump','К флажку № '+(next+1),'link',`data-i="${next}"`):''}</div>
+ <small>Без ответа — <b id="blankCount">${r.rows.filter(v=>!isAnswered(v)).length}</b> · флажков — ${r.rows.filter(v=>v.flagged).length}</small></div>`;
+}
+function scratchpad(row){
+ return `<details class="scratch" ${row.scratch?'open':''}><summary>Черновик к заданию</summary>
+ <small>Только для тебя. Записи не проверяются и не заменяют ответ.</small>
+ <textarea rows="4" id="scratch" aria-label="Черновик" placeholder="Вычисления, тезисы, промежуточный ответ">${esc(row.scratch)}</textarea></details>`;
+}
+const studyTime=r=>total(r.rows,row=>row.seconds);
+const examElapsed=r=>Math.max(0,Math.min(r.limit,(r.finished-r.started)/1000));
+function strategy(r){
+ const graded=r.rows.filter(v=>v.points!=null);
+ const slow=graded.filter(v=>isMiss(v)&&isAnswered(v)).sort((a,b)=>b.seconds-a.seconds)[0];
+ const blanks=r.rows.filter(v=>!isAnswered(v));
+ const flagged=r.rows.filter(v=>v.flagged&&isMiss(v));
+ const notes=[];
+ if(slow&&slow.seconds>=60){
+  const q=questions.get(slow.id);
+  const skipped=blanks.filter(v=>v!==slow&&v.seconds<slow.seconds).slice(0,3);
+  notes.push(`В № ${q.n} за ${duration(slow.seconds)} получено ${slow.points} из ${q.max} б. ${skipped.length?'Без ответа остались № '+skipped.map(v=>questions.get(v.id).n).join(', ')+'. В следующий раз поставь флажок и сначала попробуй эти задания.':'Разбери решение и проверь, какой шаг отнял больше всего времени.'}`);
+ }else if(blanks.length){
+  notes.push(`Пропущено заданий — ${blanks.length}. Попробуй сначала пройти все знакомые номера, а в последние 10 минут вернись к пропускам.`);
+ }
+ if(flagged.length)notes.push(`Отмеченные номера с потерей баллов — ${flagged.map(v=>questions.get(v.id).n).join(', ')}. Отработай их отдельно без таймера.`);
+ if(score(r).pending)notes.push('Часть решений пока без оценки. После самопроверки советы и баллы обновятся.');
+ if(!notes.length)notes.push(score(r).missed?'Начни с разбора номера с наибольшей потерей баллов. Перед сдачей оставь время на проверку записи ответа.':'Все ответы оценены на полный балл. Сравни время решения с другим вариантом.');
+ return notes;
+}
+function examReport(r){
+ const peak=Math.max(1,...r.rows.map(row=>row.seconds));
+ const timeList=r.rows.map((row,i)=>{
+  const q=questions.get(row.id);
+  return btn('inspect',`<b>№ ${q.n}${row.flagged?' ⚑':''}</b><progress value="${row.seconds}" max="${peak}"></progress><span>${duration(row.seconds)}</span>
+  <span class="tag ${row.points==null?'wait':isMiss(row)?'bad':''}">${row.points==null?'Оценить':!isAnswered(row)?'Пропуск':row.points+' / '+q.max}</span>`,'timeRow',`data-i="${i}"`);
+ }).join('');
+ return panel('Стратегия пробника',`<div class="strip"><div><b>${duration(examElapsed(r))}</b>Прошло по таймеру</div><div><b>${duration(studyTime(r))}</b>На экране заданий</div></div>
+ ${strategy(r).map(t=>`<p>${esc(t)}</p>`).join('')}
+ <details class="timings"><summary>Время по каждому номеру</summary><p class="quiet">Полосы показывают время относительно самого долгого задания. Выбери номер для разбора.</p>${timeList}</details>`,goBtn('exams','Сравнение'));
+}
+const examList=()=>state.runs.filter(r=>r.sub===state.sub&&r.kind==='exam');
+function comparison(a,b){
+ if(!a||!b||a===b)return empty('Выбери две разные попытки.');
+ const sa=score(a),sb=score(b);
+ const diff=n=>(n>0?'+':'')+n;
+ const line=(label,x,y)=>`<div><b>${label}</b><span>${x}</span><span>${y}</span></div>`;
+ const hit=s=>s.earned+' / '+s.graded+(s.pending?'*':'');
+ const delta=examElapsed(b)-examElapsed(a);
+ return `<div class="compareTable">${line('Показатель','А','Б')}${line('Первичные баллы',hit(sa),hit(sb))}
+ ${line('Время',duration(examElapsed(a)),duration(examElapsed(b)))}${line('Пропуски',a.rows.filter(v=>!isAnswered(v)).length,b.rows.filter(v=>!isAnswered(v)).length)}
+ ${line('Ждут оценки',sa.pending,sb.pending)}</div>
+ ${sa.pending||sb.pending?empty('* Показаны баллы только за оценённую часть. Заверши самопроверку для сравнения итогов.'):
+ `<p>Б относительно А · изменение баллов ${diff(sb.earned-sa.earned)} · ${delta===0?'одинаковое время':(delta>0?'дольше на ':'быстрее на ')+duration(Math.abs(delta))}</p>`}
+ <div class="buttons">${runBtn(a,'Разбор А') }${runBtn(b,'Разбор Б')}</div>
+ <details><summary>Сравнить по номерам</summary><div class="compareTable">${line('Балл и время','А','Б')}
+ ${a.rows.map(row=>{
+  const q=questions.get(row.id),other=b.rows.find(x=>questions.get(x.id).n===q.n);
+  const cell=v=>v?(v.points??'—')+' б. · '+duration(v.seconds):'—';
+  return line('№ '+q.n,cell(row),cell(other));
+ }).join('')}</div></details>`;
+}
+function comparePanel(){
+ const runs=examList();
+ if(runs.length<2)return panel('Сравнение пробников',empty('Пройди два пробника по этому предмету. Здесь можно будет сравнить баллы, пропуски и время для каждого номера.'));
+ const picker=(letter,index)=>`<label>Попытка ${letter==='A'?'А':'Б'}<select id="compare${letter}">${runs.map((r,i)=>`<option value="${r.id}" ${i===index?'selected':''}>${runs.length-i}. ${showDate(r.finished)} · вариант ${questions.get(r.rows[0].id).variant}</option>`).join('')}</select></label>`;
+ return panel('Сравнение пробников',`<div class="two">${picker('A',1)}${picker('B',0)}</div><div id="comparison">${comparison(runs[1],runs[0])}</div>`);
+}
+function refreshComparison(){
+ const runs=examList(),get=id=>runs.find(r=>r.id===$(id).value);
+ $('#comparison').innerHTML=comparison(get('#compareA'),get('#compareB'));
+}
+
+;
+const dayMs=86400000;
+let weekStart=monday(dayIndex());
+function monday(day){
+ return day-(new Date(day*dayMs).getUTCDay()+6)%7;
+}
+function weekRange(start){
+ const fmt=d=>new Date(d*dayMs).toLocaleDateString('ru-RU',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'});
+ return fmt(start)+' — '+fmt(start+6);
+}
+function weekStats(start){
+ const subjectsData=Object.fromEntries(names.map(k=>[k,{answered:0,correct:0,pending:0,earned:0,max:0,seconds:0,drills:0,hits:0,skills:new Map()}]));
+ const days=Array.from({length:7},()=>({count:0,seconds:0})),last=new Map(),fixed=new Set(),newIssues=new Set();
+ const graded=[];
+ for(const run of state.runs.slice().sort((a,b)=>a.finished-b.finished)){
+  const day=dayIndex(run.finished)-start;
+  if(day>=7)continue;
+  const g=subjectsData[run.sub];
+  for(const row of run.rows){
+   const q=questions.get(row.id);
+   if(day>=0){
+    days[day].seconds+=row.seconds;g.seconds+=row.seconds;
+    if(isAnswered(row)){g.answered++;days[day].count++;}
+    if(row.points==null){g.pending++;continue;}
+    g.max+=q.max;g.earned+=row.points;
+    if(!isMiss(row))g.correct++;
+    if(!g.skills.has(q.n))g.skills.set(q.n,{q,loss:0,guess:0,count:0,earned:0,max:0});
+    const skill=g.skills.get(q.n);
+    skill.loss+=q.max-row.points;skill.guess+=row.guessed?1:0;skill.count++;skill.earned+=row.points;skill.max+=q.max;
+   }
+   if(row.points!=null)graded.push({at:run.finished,day,id:row.id,miss:isMiss(row)||row.guessed===true});
+  }
+ }
+ for(const e of state.labLog.slice().reverse()){
+  const day=dayIndex(e.at)-start;
+  if(day>=7)continue;
+  const sub=e.code.split('.')[0];
+  if(day>=0){
+   const g=subjectsData[sub];
+   days[day].seconds+=e.seconds;days[day].count++;g.seconds+=e.seconds;
+   g.drills++;g.hits+=e.ok?1:0;
+  }
+  graded.push({day,at:e.at,id:'lab.'+e.code+'.'+e.index,miss:!e.ok});
+ }
+ for(const {id,miss,day} of graded.sort((a,b)=>a.at-b.at)){
+  if(day>=0){
+   if(miss){if(!last.get(id))newIssues.add(id);fixed.delete(id);}
+   else if(last.get(id)){fixed.add(id);newIssues.delete(id);}
+  }
+  last.set(id,miss);
+ }
+ return {start,subjectsData,days,seconds:total(days,d=>d.seconds),count:total(days,d=>d.count),active:days.filter(d=>d.count||d.seconds).length,fixed:fixed.size,issues:newIssues.size};
+}
+function weekTips(w,previous){
+ const notes=[],wins=[];
+ for(const k of names){
+  const g=w.subjectsData[k],prev=previous.subjectsData[k];
+  if(!g.max&&!g.drills&&!g.pending)continue;
+  const label=subjects[k].name;
+  const skills=[...g.skills.values()];
+  const worst=skills.filter(x=>x.loss||x.guess).sort((a,b)=>b.loss-a.loss||b.guess-a.guess)[0];
+  const better=skills.map(x=>{
+   const old=prev.skills.get(x.q.n);
+   if(!old||old.count<2||x.count<2)return null;
+   const before=Math.round(old.earned/old.max*100),after=Math.round(x.earned/x.max*100);
+   return {before,after,q:x.q};
+  }).filter(x=>x&&x.after>x.before).sort((a,b)=>(b.after-b.before)-(a.after-a.before))[0];
+  if(better)wins.push(`${label} · № ${better.q.n}. Доля баллов выросла с ${better.before}% до ${better.after}% по сравнению с прошлой неделей.`);
+  else if(g.correct)wins.push(`${label} · заданий на полный балл — ${g.correct}.`);
+  else if(g.hits)wins.push(`${label} · верных ответов в практикуме — ${g.hits}.`);
+  if(g.pending)notes.push(`${label} · заверши самопроверку. Осталось оценить заданий — ${g.pending}.`);
+  if(worst)notes.push(`${label} · повтори № ${worst.q.n} «${worst.q.skill}». ${worst.loss?'Потеряно баллов — '+worst.loss+'.':'Были ответы наугад.'}`);
+  else if(g.hits<g.drills)notes.push(`${label} · вернись к непройденным примерам практикума и повтори их без подсказок.`);
+ }
+ if(!notes.length)notes.push(w.count?'Для закрепления реши короткий тест на новые темы.':'Начни с диагностики по выбранному предмету.');
+ return {notes,wins};
+}
+function weeklyShortcut(){
+ return `<section class="studyStrip"><span class="studyLogo">${icon('progress')}</span><div><b>Отчёт за неделю</b>
+ <small>Все предметы · ${weekRange(monday(dayIndex()))}</small></div>${btn('week','Открыть','primary','data-op="open"')}</section>`;
+}
+function reportText(start){
+ const w=weekStats(start),{wins,notes}=weekTips(w,weekStats(start-7));
+ return ['Вектор · Итоги недели',weekRange(start),'',
+  `Дней с занятиями — ${w.active} из 7. Время — ${duration(w.seconds)}. Ответов — ${w.count}.`,
+  `Исправлено — ${w.fixed}. Новых ошибок и догадок — ${w.issues}.`,
+  'Ответы по дням · '+w.days.map((d,i)=>['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i]+' '+d.count).join(', '),'',
+  ...names.map(k=>{
+   const g=w.subjectsData[k];
+   return `${subjects[k].name} · ${duration(g.seconds)}. Ответов в работах — ${g.answered}. ${g.max?'Первичные баллы за проверенное — '+g.earned+' из '+g.max+'.':'Нет оценённых работ.'} Ждут оценки — ${g.pending}. Практикум — верно ${g.hits} из ${g.drills}.`;
+  }),'',...(wins.length?['Что получилось',...wins,'']:[]),'Следующая неделя',...notes].join('\n');
+}
+function weekly(){
+ const start=weekStart,w=weekStats(start);
+ const {notes,wins}=weekTips(w,weekStats(start-7)),peak=Math.max(1,...w.days.map(d=>d.count));
+ const list=arr=>`<ul>${arr.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
+ return `<div class="line noPrint">${goBtn('progress','← Прогресс')}<div class="buttons">${btn('week','← Раньше','soft','data-op="prev"')}
+ ${btn('week','Позже →','soft','data-op="next" '+(start<monday(dayIndex())?'':'disabled'))}</div></div>
+ <div id="weekReport"><h1>Итоги недели</h1><p>${weekRange(start)} · Вектор · ЕГЭ 2027</p>
+ <div class="weekCounts">${[[w.active+' / 7','Дней с занятиями'],[duration(w.seconds),'Время занятий'],[w.count,'Ответов'],[w.fixed,'Исправлено'],[w.issues,'Новых ошибок и догадок']].map(([value,label])=>`<div><b>${value}</b><small>${label}</small></div>`).join('')}</div>
+ <div class="dayChart">${w.days.map((d,i)=>`<div><b>${d.count}</b><span style="height:${Math.max(3,76*d.count/peak)}px"></span><small>${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i]}</small></div>`).join('')}</div>
+ <div class="weekSubjects">${names.map(k=>{
+ const g=w.subjectsData[k];
+ return `<section><h3>${subjects[k].name}</h3>
+ <p>${duration(g.seconds)} · ответов в работах — ${g.answered}</p>
+ <p>${g.max?`Баллы за проверенное · ${g.earned} из ${g.max}`:'Нет оценённых работ'}${g.pending?' · ждут оценки '+g.pending:''}</p>
+ <p>Практикум · верно ${g.hits} из ${g.drills}</p></section>`;
+ }).join('')}</div>
+ ${wins.length?`<h2>Что получилось</h2>${list(wins)}`:''}<h2>Следующая неделя</h2>${list(notes)}
+ <small>Учтены сданные работы и завершённые упражнения практикума по дню завершения. Время — на экране заданий. Исправление засчитывается за уверенный ответ на то же задание. Пропуски влияют на баллы, но не входят в число ответов. Карточки и письменные упражнения оцениваются самостоятельно.</small></div>
+ <div class="buttons noPrint reportActions">${btn('week','Печать / PDF','primary','data-op="print"')}${btn('week','Поделиться','soft','data-op="share"')}${btn('week','Скачать текст','soft','data-op="download"')}</div>
+ <small role="status" id="shareStatus" class="noPrint">Для PDF выбери «Сохранить как PDF» в окне печати. В отчёте нет текстов ответов и черновиков.</small>`;
+}
+async function weeklyAction(d){
+ if(['open','prev','next'].includes(d.op)){
+  const latest=monday(dayIndex());
+  weekStart=d.op==='open'?latest:Math.min(latest,weekStart+(d.op==='prev'?-7:7));
+  page='weekly';render();return;
+ }
+ if(d.op==='print'){window.print();return;}
+ const text=reportText(weekStart),status=$('#shareStatus');
+ if(d.op==='share'){
+  try{
+   if(navigator.share){await navigator.share({title:'Вектор · Итоги недели',text});return;}
+   await navigator.clipboard.writeText(text);status.textContent='Отчёт скопирован. Его можно вставить в сообщение.';return;
+  }catch(e){if(e.name==='AbortError')return;status.textContent='Общий доступ недоступен. Скачай текст отчёта.';return;}
+ }
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/plain;charset=utf-8'}));
+ a.download='vector-week-'+new Date(weekStart*dayMs).toISOString().slice(0,10)+'.txt';
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000);
+}
+
+;
 let tickAt=0;
 const clockLeft=r=>Math.max(0,Math.ceil((r.started+r.limit*1000-Date.now())/1000));
 function accrue(){
@@ -3439,7 +5077,8 @@ function expire(){
  if(page==='test'&&expired.includes(current)){
   page='review';filter='all';render();return true;
  }
- if(page!=='test'&&page!=='review'&&page!=='settings')render();
+ if(['home','practice','mistakes','exams','progress'].includes(page))render();
+ if(page==='weekly')render(true);
  return false;
 }
 function launch(kind,config){
@@ -3457,7 +5096,6 @@ function taskText(q,showAll=false){
  return (q.passage?`<details open class="passage"><summary>Текст к заданию</summary><article>${esc(q.passage)}</article></details>`:'')+
  `<article class="prompt">${esc(q.prompt)}</article>${options}`;
 }
-const countWords=s=>(s.match(/[\p{L}]+(?:[-‐‑][\p{L}]+)*/gu)||[]).length;
 function answerUI(q,row){
  if(q.type==='manual')return `<label>Свой ответ<textarea id="answer" rows="7" placeholder="Запиши решение или выполни задание на бумаге">${esc(row.value)}</textarea></label>
  ${q.sub==='russian'?`<small id="words">Примерно слов — ${countWords(row.value)}. Проверь объём самостоятельно.</small>`:''}
@@ -3471,16 +5109,18 @@ function answerUI(q,row){
 }
 function feedback(q,row){
  return `<div class="feedback ${isMiss(row)?'miss':''}"><b>${isMiss(row)?row.points?'Частично верно':'Пока неверно':'Верно'} · ${row.points} из ${q.max}</b>
- <p>Твой ответ — ${esc(row.value)||'пропуск'}. Правильный ответ — <b>${esc(q.answer)}</b></p><article>${esc(q.explain)}</article></div>`;
+ <p>Твой ответ — ${esc(row.value)||'пропуск'}. Правильный ответ — <b>${esc(q.answer)}</b></p><article>${esc(q.explain)}</article></div>${relatedTheory(q)}`;
 }
 function test(){
  const r=current,i=r.index,row=r.rows[i],q=questions.get(row.id);
  const instant=!['exam','diagnostic','timed'].includes(r.kind)&&q.type!=='manual';
- return `<div class="line"><div>${goBtn('home','← К обзору')}<h2 class="testTitle">${subjects[r.sub].name} · ${esc(r.title)}</h2></div>
- ${r.limit?`<b id="timer">${duration(clockLeft(r))}</b>`:'<small>Без таймера</small>'}</div>
- <div class="steps">${r.rows.map((v,j)=>btn('jump',j+1,(i===j?'here ': '')+(isAnswered(v)?'filled':''),`data-i="${j}" aria-label="Задание ${j+1}"`)).join('')}</div>
+ return `<div class="line testBar ${r.limit?'sticky':''}"><div>${goBtn('home','← К обзору')}<h2 class="testTitle">${subjects[r.sub].name} · ${esc(r.title)}</h2></div>
+ ${r.limit?`<div class="clockBox"><b id="timer">${duration(clockLeft(r))}</b><small role="status" id="clockNote"></small></div>`:'<small>Без таймера</small>'}</div>
+ <div class="steps">${r.rows.map((v,j)=>btn('jump',j+1,(i===j?'here ': '')+(isAnswered(v)?'filled ':'')+(v.flagged?'flagged':''),`data-i="${j}" aria-label="Задание ${j+1}${v.flagged?', отмечено':''}"`)).join('')}</div>
+ ${r.kind==='exam'?examControls(r,row):''}
  <section class="panel"><div class="line"><h2>Задание № ${q.n}</h2><small>${r.kind==='exam'?'':levels[q.level]+' · '}${i+1} из ${r.rows.length} · до ${q.max} б.</small></div>
  ${taskText(q,row.locked)}${row.locked?feedback(q,row):answerUI(q,row)}
+ ${r.kind==='exam'?scratchpad(row):''}
  ${row.locked?(row.guessed?'<small>Ответ наугад · вернёмся к этому навыку</small>':''):`<label class="paper guess"><input type="checkbox" id="guess" ${row.guessed?'checked':''}>Ответил наугад</label>`}
  <div class="buttons controls">${i?btn('jump','Назад','soft',`data-i="${i-1}"`):''}
  ${instant&&!row.locked?btn('check','Проверить','primary',isAnswered(row)?'':'disabled'):''}
@@ -3507,6 +5147,8 @@ function reviewItem(r,row,i,open){
  <div class="feedback ${miss?'miss':''}"><b>Твой ответ · ${duration(row.seconds)}</b><article>${esc(row.value)}${row.paper?' (на бумаге)':isAnswered(row)?'':'Пропуск'}</article>
  <b>${manual?'Разбор решения':'Правильный ответ — '+esc(q.answer)}</b><article>${esc(q.explain)}</article></div>
  ${manual&&isAnswered(row)?marksUI(q,row,i):''}
+ ${row.scratch?`<details class="scratch"><summary>Мой черновик</summary><article>${esc(row.scratch)}</article></details>`:''}
+ ${relatedTheory(q)}
  ${miss?`<div class="two"><label>Причина ошибки<select data-reason="${i}"><option value="">Выбери причину</option>${reasons.map(t=>`<option ${row.reason===t?'selected':''}>${t}</option>`).join('')}</select></label>
  <label>Что запомнить<input data-note="${i}" value="${esc(row.note)}" placeholder="Короткая заметка"></label></div>`:''}
  ${startBtn('similar','Похожее задание '+icon('arrow'),'soft',`data-id="${q.id}"`)}</div></details>`;
@@ -3531,6 +5173,7 @@ function review(target){
  <p>Полностью верно — ${s.correct}. С потерей баллов — ${s.missed}. Самопроверка — ${s.self}. Наугад — ${r.rows.filter(row=>row.guessed).length}.</p>
  <small>Процент от проверенной части работы. Для сравнения с целью используй результат школьного пробника по шкале до 100.</small>
  ${advice?`<div class="nextStep">${advice}</div>`:''}</section>
+ ${r.kind==='exam'?examReport(r):''}
  <div class="line heading"><h2>Разбор</h2>${goBtn('mistakes','Журнал ошибок')}</div>
  <div class="tabs">${[['all','Все'],['missed','Ошибки · '+s.missed],['pending','Оценить · '+s.pending]].map(([k,t])=>btn('filter',t,k===filter?'on':'',`data-filter="${k}"`)).join('')}</div>
  ${r.rows.map((row,i)=>filter==='all'||filter==='missed'&&isMiss(row)||filter==='pending'&&row.points==null?reviewItem(r,row,i,target?.includes(i)): '').join('')||empty('В этом списке больше нет заданий.')}`;
@@ -3538,11 +5181,13 @@ function review(target){
 let shownDay=dayIndex();
 function render(keep=false,target){
  shownDay=dayIndex();
- const sub=state.sub,st=statistics(sub),view={home,practice,exams,mistakes,progress,settings};
- const body=page==='test'?test():page==='review'?review(target):
+ const sub=state.sub,st=statistics(sub),view={home,practice,exams,mistakes,progress,settings,lab};
+ const body=page==='test'?test():page==='review'?review(target):page==='weekly'?weekly():
  `<div class="line title"><h1>${page==='home'?'Мой план':nav[page]}</h1><span>${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</span></div>
- ${['home','settings'].includes(page)?'':tabs()}${view[page](st)}`;
+ ${['home','settings'].includes(page)||labNow()?'':tabs()}${view[page](st)}`;
  $('#app').innerHTML=`${menu()}<main>${body}</main>`;status();
+ if(page==='lab'&&labView==='theory')labFilter();
+ if(page==='test'&&current.limit)paintTimer(current);
  const w=$('#warning');w.hidden=!warning;w.textContent=warning;
  if(!keep)window.scrollTo(0,0);
 }
@@ -3551,22 +5196,26 @@ function saveAnswer(el){
  const row=current.rows[current.index];
  if(row.locked)return;
  if(el.id==='answer')row.value=el.value;
+ else if(el.id==='scratch'){row.scratch=el.value;accrue();save();return;}
  else if(el.id==='guess')row.guessed=el.checked;
  else if(el.id==='paper')row.paper=el.checked;
  else if(el.name==='choice')row.value=[...document.querySelectorAll('[name=choice]:checked')].map(e=>e.value).join('');
  else return;
  if($('#words'))$('#words').textContent='Примерно слов — '+countWords(row.value)+'. Проверь объём самостоятельно.';
  $('.here').classList.toggle('filled',isAnswered(row));
+ if($('#blankCount'))$('#blankCount').textContent=current.rows.filter(row=>!isAnswered(row)).length;
  const c=$('[data-act=check]');if(c)c.disabled=!isAnswered(row);
  accrue();save();
 }
 document.addEventListener('input',e=>{
  const el=e.target;
+ if(page==='lab')labInput(el);
  if(page==='test')saveAnswer(el);
  if(page==='review'&&el.dataset.note!=null){current.rows[+el.dataset.note].note=el.value;save();}
 });
 document.addEventListener('change',async e=>{
  const el=e.target,d=el.dataset;
+ if(el.id==='compareA'||el.id==='compareB'){refreshComparison();return;}
  if(el.id==='packFile'&&el.files[0]){
   try{await addPack(el.files[0]);}catch(error){alert(error.message);}
   el.value='';return;
@@ -3613,8 +5262,13 @@ document.addEventListener('click',async e=>{
  const d=b.dataset,a=d.act;
  flash='';
  if(page==='test'){accrue();save();}
- if(a==='go'){page=d.page;current=null;render();}
- if(a==='sub'){state.sub=d.sub;levelFilter=0;save();render(true);}
+ if(labNow()){labTime();save();}
+ if(a==='go'){page=d.page;current=null;labView='tools';labSearch='';labNumber=0;render();}
+ if(a==='sub'){state.sub=d.sub;levelFilter=0;labSearch='';labNumber=0;save();render(true);}
+ if(a==='lab')labAction(d);
+ if(a==='week')await weeklyAction(d);
+ if(a==='flag'){current.rows[current.index].flagged=!current.rows[current.index].flagged;save();render(true);}
+ if(a==='inspect'){filter='all';render(true,[+d.i]);$(`[data-index="${d.i}"]`)?.scrollIntoView();}
  if(a==='level'){levelFilter=+d.level;render(true);}
  if(a==='addPack')$('#packFile').click();
  if(a==='dayBlock'){
@@ -3636,7 +5290,8 @@ document.addEventListener('click',async e=>{
  }
  if(a==='finish'){
   const blank=current.rows.filter(row=>!isAnswered(row)).length;
-  if(blank&&!confirm(`Осталось без ответа — ${blank}. За пропуски будет 0 баллов. Сдать работу?`))return;
+  const flagged=current.rows.filter(x=>x.flagged).length;
+  if((blank||flagged)&&!confirm(`Без ответа — ${blank}. Отмечено флажком — ${flagged}. За пропуски будет 0 баллов. Сдать работу?`))return;
   if(expire())return;
   accrue();finish(current);page='review';filter='all';render();
  }
@@ -3665,11 +5320,11 @@ document.addEventListener('click',async e=>{
 });
 function updateTimer(){
  if(expire())return;
- if(['home','mistakes'].includes(page)&&shownDay!==dayIndex())render(true);
- if(page==='test'&&current.limit)$('#timer').textContent=duration(clockLeft(current));
+ if(['home','mistakes','weekly'].includes(page)&&shownDay!==dayIndex())render(true);
+ if(page==='test'&&current.limit)paintTimer(current);
 }
-document.addEventListener('visibilitychange',()=>{accrue();if(page==='test')save();updateTimer();});
-window.addEventListener('pagehide',()=>{if(page==='test'){accrue();save();}});
+document.addEventListener('visibilitychange',()=>{accrue();labTime();if(page==='test'||labNow())save();updateTimer();});
+window.addEventListener('pagehide',()=>{if(page==='test'||labNow()){accrue();labTime();save();}});
 window.addEventListener('pageshow',updateTimer);
 window.addEventListener('storage',e=>{
  if((e.key===key||e.key===null)&&e.newValue!==lastStored)save();

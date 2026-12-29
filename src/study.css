@@ -1,0 +1,130 @@
+/* Практикум */
+nav{margin:38px 0 6px}
+.sidePrefs{justify-content:flex-start;gap:14px;color:var(--muted);font-weight:550;min-height:48px}
+.studyStrip,.toolTop,.examRibbon,.timeRow,.pair,.weekCounts,.weekSubjects,.compareTable>div{display:grid;align-items:center;gap:14px}
+.studyStrip{grid-template-columns:auto 1fr auto;border-radius:18px;border:1px solid #d5e5db;padding:18px 22px;background:#edf5eb;margin:18px 0}
+.studyStrip b,.toolCard b{font-size:19px;letter-spacing:-.025em}
+.studyLogo{display:grid;place-items:center;width:44px;height:44px;color:#164840;background:#d7eacf;border-radius:14px}
+.studyLogo svg{width:24px;height:24px}
+.studyStrip button.soft{background:white}
+.labSwitch{display:flex;gap:8px;margin:12px 0 20px}
+.toolGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.toolCard{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;background:white;border:1px solid var(--line);border-radius:18px;padding:22px;gap:12px;font-weight:400}
+.toolCard>span:not(.toolTop){line-height:1.55;color:var(--muted);margin-bottom:6px}
+.toolCard>small{margin-top:auto}
+.toolTop{grid-template-columns:auto 1fr auto;margin-bottom:4px;color:var(--sea)}
+.toolNum{border-radius:11px;width:42px;height:38px;background:#d9ede1;display:grid;place-items:center;font-size:17px;font-weight:700}
+.toolCard:nth-child(3n+2) .toolNum{background:#e8e7ff;color:#4f4691}
+.toolCard:nth-child(3n) .toolNum{background:#ffe5d4;color:#97452a}
+.toolCard progress{height:5px}
+.toolHeading{margin:16px 0}
+.articleBox,.related,.scratch,.timings{margin:14px 0}
+.articleBox{border-top:1px solid var(--line);padding:14px 0 0}
+.articleBox>summary,.related>summary,.scratch>summary,.timings>summary{color:var(--sea);padding:6px 0}
+.articleBox>summary{display:flex;align-items:center;justify-content:space-between;font-size:18px;color:var(--ink);gap:10px}
+.articleBox>summary:after{content:"+";font-size:23px;color:var(--sea)}
+.articleBox[open]>summary:after{content:"−"}
+.articleBox article,.articleBox summary small{margin-top:5px}
+.articleBox article{max-width:76ch}
+.articleBox a{color:var(--sea)}
+.sample,.assembly,.pairKey,.scratch,.pitfall{padding:16px 18px;background:#edf6ee;border-radius:13px;margin:14px 0}
+.pitfall{background:#fff4e8}
+.pairKey,.scratch{background:#f4f6f5}
+fieldset{border:0;margin:0;padding:0;min-width:0}
+fieldset[disabled] button:disabled{opacity:1;cursor:default}
+.toolChoices{display:grid;gap:10px}
+.toolChoices button,.assembly button{background:#f4f7f5;border:1px solid var(--line);font-size:17px;font-weight:500;justify-content:flex-start;white-space:pre-line;line-height:1.5}
+.itemPanel button.selected,.itemPanel button.selected:hover{color:var(--sea);border-color:#228066;background:#d8f2e5}
+.itemPanel textarea{min-height:90px}
+.itemPanel .prompt{font-weight:600;margin:8px 0 20px}
+.itemPanel .passage{margin-bottom:16px}
+.itemPanel h3{margin:14px 0}
+.assembly{display:flex;flex-wrap:wrap;gap:10px}
+.pair{grid-template-columns:1fr 1fr;padding:12px 0;border-bottom:1px solid var(--line)}
+.pair select{margin:0;white-space:normal}
+.pairKey{font-size:15px}
+.pairKey p{margin:4px 0}
+.stress,.commas,.highlights{font-size:21px;line-height:2.1;margin:14px 0}
+.stress{font-size:clamp(21px,3vw,34px);font-weight:600;text-align:center;overflow-wrap:anywhere}
+.stress button,.commas button{padding:0 6px;min-width:1.35em;margin:0 2px;background:#edf4ef;border:1px solid #c6dbcd;font-size:inherit;line-height:1;vertical-align:baseline}
+.commas button{min-width:32px;font-size:24px;min-height:40px}
+.highlights button{display:inline;white-space:normal;line-height:1.8;text-align:left;background:#f4f7f5;padding:6px 10px;font-size:18px;font-weight:400;border-radius:9px;margin-bottom:6px}
+.figure{max-width:490px;margin:12px auto;text-align:center}
+.figure svg{display:block;width:100%;height:auto;max-height:380px;margin:0 auto}
+.plot text{font-size:10px;text-anchor:middle;fill:var(--muted)}
+.figure input[type=range]{accent-color:var(--sea);padding:6px 0}
+#labFeedback{scroll-margin:20px 0 112px}
+#labFeedback article{margin-top:12px}
+.testBar.sticky{position:sticky;top:0;z-index:2;background:#f6f8f5;padding:10px 0;border-bottom:1px solid var(--line)}
+.clockBox{text-align:center}
+.clockBox #timer{display:inline-block}
+.clockBox small{color:#8f401a;font-weight:600}
+.urgent #timer,button.marked{background:#ffdfbd;color:#77350e}
+.steps .flagged{position:relative}
+.steps .flagged:after{position:absolute;content:"";top:-4px;right:-2px;border-radius:3px 3px 0 0;background:#ce5715;width:10px;height:13px;clip-path:polygon(0 0,100% 0,100% 100%,50% 70%,0 100%)}
+.examRibbon{grid-template-columns:1fr auto}
+.scratch textarea{margin-bottom:0}
+.scratch article{white-space:pre-wrap}
+.timeRow{width:100%;grid-template-columns:70px 1fr 80px 88px;padding:12px 4px;font-variant-numeric:tabular-nums}
+.compareTable>div{grid-template-columns:1.3fr 1fr 1fr;gap:4px;padding:10px 0;border-bottom:1px solid var(--line)}
+.compareTable>div:first-child{color:var(--muted);font-weight:600}
+.compareTable>div span{text-align:right;font-variant-numeric:tabular-nums}
+#comparison details{margin-top:14px}
+#weekReport{background:white;border:1px solid var(--line);padding:28px;border-radius:20px;margin:18px 0}
+#weekReport h1{margin-top:0}
+#weekReport h2{margin-top:24px}
+#weekReport li{font-size:16px}
+.weekCounts{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;align-items:stretch}
+.weekCounts>div{background:var(--wash);padding:14px;border-radius:12px}
+.weekCounts b{font-size:clamp(17px,1.65vw,24px);letter-spacing:-.02em}
+.dayChart{display:flex;align-items:end;justify-content:space-around;gap:10px;margin:22px 0;text-align:center;font-size:14px}
+.dayChart>div{width:100%;max-width:56px}
+.dayChart span{display:block;background:var(--sea);border-radius:6px;margin:4px 0}
+.weekSubjects{grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+.weekSubjects section{border:1px solid var(--line);border-radius:14px;padding:15px}
+.weekSubjects p{font-size:14px;margin:8px 0}
+.reportActions{margin:16px 0}
+@media(max-width:940px){
+ nav{margin:0}
+ .sidePrefs{order:2;padding:6px;min-width:40px;justify-content:center}
+ .sidePrefs span{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+ aside>.status{margin-left:auto;margin-right:8px}
+ .weekCounts{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:740px){
+ .toolGrid,.pair,.weekSubjects{grid-template-columns:1fr}
+ .toolCard{padding:17px;gap:8px}
+ .studyStrip{grid-template-columns:auto 1fr;gap:10px;padding:16px}
+ .studyStrip b{font-size:17px}
+ .studyStrip>.buttons,.studyStrip>button{grid-column:1/-1}
+ .studyStrip .buttons button{flex:1}
+ .toolHeading{font-size:23px}
+ .labSwitch button{flex:1;padding:10px 5px;text-align:center;font-size:14px}
+ .pair{gap:6px}
+ .stress button{padding:0 4px}
+ .commas{font-size:18px}
+ .examRibbon{grid-template-columns:1fr;gap:6px}
+ .testBar.sticky{display:grid;grid-template-columns:1fr auto;gap:6px}
+ .testBar.sticky h2{font-size:15px}
+ .clockBox small{max-width:112px;font-size:12px}
+ #timer{font-size:17px;padding:8px 10px}
+ .timeRow{grid-template-columns:44px 1fr 58px 69px;gap:4px;font-size:13px}
+ .timeRow .tag{font-size:12px}
+ .compareTable>div{font-size:13px}
+ #weekReport{padding:14px}
+ .weekCounts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .weekCounts>div{padding:10px}
+ .weekCounts>div:last-child{grid-column:1/-1}
+ .dayChart{gap:6px}
+}
+@media print{
+ body:has(#weekReport),body:has(#weekReport) main{background:white;margin:0;padding:0;width:100%}
+ body:has(#weekReport) aside,.noPrint,body:has(#weekReport) #warning{display:none!important}
+ #weekReport{margin:0;border:0;padding:0}
+ .weekCounts,.weekSubjects{break-inside:avoid}
+ .weekCounts{grid-template-columns:repeat(5,minmax(0,1fr))}
+ .weekSubjects{grid-template-columns:repeat(3,minmax(0,1fr))}
+ #weekReport h2{break-after:avoid;font-size:16pt;margin:12px 0}
+ #weekReport p,#weekReport li,#weekReport small{font-size:10pt}
+ .dayChart span{print-color-adjust:exact}
+}

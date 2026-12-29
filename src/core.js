@@ -1,5 +1,6 @@
 'use strict';
 window.BANK={};
+const studyOrder=['social','russian','math'];
 const subjects={
  math:{name:'Математика',label:'Профильный уровень',count:19,auto:12,max:32,minutes:235,icon:'math'},
  russian:{name:'Русский язык',label:'Язык и сочинение',count:27,auto:26,max:50,minutes:210,icon:'russian'},
@@ -90,7 +91,7 @@ const reviewService=(()=>{
 })();
 window.EgeReview=reviewService;
 const key='vector-ege-2027-v1';
-const emptyState=()=>({version:1,goals:{},mocks:[],active:{},runs:[],sub:'math',seen:0,packs:[],schedule:defaultSchedule()});
+const emptyState=()=>({version:1,goals:{},mocks:[],active:{},runs:[],sub:'social',seen:0,packs:[],schedule:defaultSchedule(),labs:{},labLog:[]});
 const knownSub=s=>typeof s==='string'&&Object.hasOwn(subjects,s);
 const validScore=n=>Number.isInteger(n)&&n>=0&&n<=100;
 function validateSave(s){
@@ -99,6 +100,10 @@ function validateSave(s){
  check(s?.version===1&&knownSub(s.sub)&&obj(s.active)&&obj(s.goals)&&Array.isArray(s.runs)&&Array.isArray(s.mocks));
  if(s.schedule===undefined)s.schedule=defaultSchedule();
  if(s.packs===undefined)s.packs=[];
+ if(s.labs===undefined)s.labs={};
+ if(s.labLog===undefined)s.labLog=[];
+ check(obj(s.labs)&&Array.isArray(s.labLog));
+ if(typeof validLabs==='function')check(validLabs(s));
  check(validSchedule(s.schedule));
  const extra=readPacks(s.packs);
  for(const [id,n] of Object.entries(s.goals))check(knownSub(id)&&validScore(n)&&n>0);
@@ -116,7 +121,8 @@ function validateSave(s){
    const q=extra.get(row.id)||builtins.get(row.id);
    check(q&&q.sub===r.sub&&typeof row.value==='string'&&Number.isFinite(row.seconds)&&row.seconds>=0);
    check(row.reason==null||row.reason===''||reasons.includes(row.reason));check(row.note==null||typeof row.note==='string');
-   for(const flag of ['paper','invalid','locked','guessed'])check(row[flag]==null||typeof row[flag]==='boolean');
+   for(const flag of ['paper','invalid','locked','guessed','flagged'])check(row[flag]==null||typeof row[flag]==='boolean');
+   check(row.scratch==null||typeof row.scratch==='string');
    check(!row.paper||q.type==='manual');check(!row.locked||q.type!=='manual');
    check(!row.invalid||q.type==='manual'&&q.sub==='russian');
    check(row.points==null||Number.isInteger(row.points)&&row.points>=0&&row.points<=q.max);
@@ -257,6 +263,6 @@ function finish(r){
   if(q.type!=='manual')row.points=gradeShort(q,row.value);
   else row.points=isAnswered(row)?null:0;
  }
- r.finished=Date.now();
+ r.finished=r.expired?r.started+r.limit*1000:Date.now();
  state.runs.unshift(r);delete state.active[r.sub];save();
 }

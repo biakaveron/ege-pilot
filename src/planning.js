@@ -106,7 +106,7 @@ function dailyPlan(){
  const p=state.schedule,day=dayIndex(),weekday=new Date(day*86400000).getUTCDay();
  if(!p.days.includes(weekday))return {rest:true,blocks:[],minutes:p.minutes};
  const blocks=[];
- for(const sub of Object.keys(subjects)){
+ for(const sub of studyOrder){
   const days=p.dates[sub]?fromDate(p.dates[sub])-day:null;
   if(days!==null&&days<0)continue;
   const st=statistics(sub),due=st.repeats.filter(t=>t.due<=day).length;

@@ -16,7 +16,8 @@ function expire(){
  if(page==='test'&&expired.includes(current)){
   page='review';filter='all';render();return true;
  }
- if(page!=='test'&&page!=='review'&&page!=='settings')render();
+ if(['home','practice','mistakes','exams','progress'].includes(page))render();
+ if(page==='weekly')render(true);
  return false;
 }
 function launch(kind,config){
@@ -34,7 +35,6 @@ function taskText(q,showAll=false){
  return (q.passage?`<details open class="passage"><summary>Текст к заданию</summary><article>${esc(q.passage)}</article></details>`:'')+
  `<article class="prompt">${esc(q.prompt)}</article>${options}`;
 }
-const countWords=s=>(s.match(/[\p{L}]+(?:[-‐‑][\p{L}]+)*/gu)||[]).length;
 function answerUI(q,row){
  if(q.type==='manual')return `<label>Свой ответ<textarea id="answer" rows="7" placeholder="Запиши решение или выполни задание на бумаге">${esc(row.value)}</textarea></label>
  ${q.sub==='russian'?`<small id="words">Примерно слов — ${countWords(row.value)}. Проверь объём самостоятельно.</small>`:''}
@@ -48,16 +48,18 @@ function answerUI(q,row){
 }
 function feedback(q,row){
  return `<div class="feedback ${isMiss(row)?'miss':''}"><b>${isMiss(row)?row.points?'Частично верно':'Пока неверно':'Верно'} · ${row.points} из ${q.max}</b>
- <p>Твой ответ — ${esc(row.value)||'пропуск'}. Правильный ответ — <b>${esc(q.answer)}</b></p><article>${esc(q.explain)}</article></div>`;
+ <p>Твой ответ — ${esc(row.value)||'пропуск'}. Правильный ответ — <b>${esc(q.answer)}</b></p><article>${esc(q.explain)}</article></div>${relatedTheory(q)}`;
 }
 function test(){
  const r=current,i=r.index,row=r.rows[i],q=questions.get(row.id);
  const instant=!['exam','diagnostic','timed'].includes(r.kind)&&q.type!=='manual';
- return `<div class="line"><div>${goBtn('home','← К обзору')}<h2 class="testTitle">${subjects[r.sub].name} · ${esc(r.title)}</h2></div>
- ${r.limit?`<b id="timer">${duration(clockLeft(r))}</b>`:'<small>Без таймера</small>'}</div>
- <div class="steps">${r.rows.map((v,j)=>btn('jump',j+1,(i===j?'here ': '')+(isAnswered(v)?'filled':''),`data-i="${j}" aria-label="Задание ${j+1}"`)).join('')}</div>
+ return `<div class="line testBar ${r.limit?'sticky':''}"><div>${goBtn('home','← К обзору')}<h2 class="testTitle">${subjects[r.sub].name} · ${esc(r.title)}</h2></div>
+ ${r.limit?`<div class="clockBox"><b id="timer">${duration(clockLeft(r))}</b><small role="status" id="clockNote"></small></div>`:'<small>Без таймера</small>'}</div>
+ <div class="steps">${r.rows.map((v,j)=>btn('jump',j+1,(i===j?'here ': '')+(isAnswered(v)?'filled ':'')+(v.flagged?'flagged':''),`data-i="${j}" aria-label="Задание ${j+1}${v.flagged?', отмечено':''}"`)).join('')}</div>
+ ${r.kind==='exam'?examControls(r,row):''}
  <section class="panel"><div class="line"><h2>Задание № ${q.n}</h2><small>${r.kind==='exam'?'':levels[q.level]+' · '}${i+1} из ${r.rows.length} · до ${q.max} б.</small></div>
  ${taskText(q,row.locked)}${row.locked?feedback(q,row):answerUI(q,row)}
+ ${r.kind==='exam'?scratchpad(row):''}
  ${row.locked?(row.guessed?'<small>Ответ наугад · вернёмся к этому навыку</small>':''):`<label class="paper guess"><input type="checkbox" id="guess" ${row.guessed?'checked':''}>Ответил наугад</label>`}
  <div class="buttons controls">${i?btn('jump','Назад','soft',`data-i="${i-1}"`):''}
  ${instant&&!row.locked?btn('check','Проверить','primary',isAnswered(row)?'':'disabled'):''}
@@ -84,6 +86,8 @@ function reviewItem(r,row,i,open){
  <div class="feedback ${miss?'miss':''}"><b>Твой ответ · ${duration(row.seconds)}</b><article>${esc(row.value)}${row.paper?' (на бумаге)':isAnswered(row)?'':'Пропуск'}</article>
  <b>${manual?'Разбор решения':'Правильный ответ — '+esc(q.answer)}</b><article>${esc(q.explain)}</article></div>
  ${manual&&isAnswered(row)?marksUI(q,row,i):''}
+ ${row.scratch?`<details class="scratch"><summary>Мой черновик</summary><article>${esc(row.scratch)}</article></details>`:''}
+ ${relatedTheory(q)}
  ${miss?`<div class="two"><label>Причина ошибки<select data-reason="${i}"><option value="">Выбери причину</option>${reasons.map(t=>`<option ${row.reason===t?'selected':''}>${t}</option>`).join('')}</select></label>
  <label>Что запомнить<input data-note="${i}" value="${esc(row.note)}" placeholder="Короткая заметка"></label></div>`:''}
  ${startBtn('similar','Похожее задание '+icon('arrow'),'soft',`data-id="${q.id}"`)}</div></details>`;
@@ -108,6 +112,7 @@ function review(target){
  <p>Полностью верно — ${s.correct}. С потерей баллов — ${s.missed}. Самопроверка — ${s.self}. Наугад — ${r.rows.filter(row=>row.guessed).length}.</p>
  <small>Процент от проверенной части работы. Для сравнения с целью используй результат школьного пробника по шкале до 100.</small>
  ${advice?`<div class="nextStep">${advice}</div>`:''}</section>
+ ${r.kind==='exam'?examReport(r):''}
  <div class="line heading"><h2>Разбор</h2>${goBtn('mistakes','Журнал ошибок')}</div>
  <div class="tabs">${[['all','Все'],['missed','Ошибки · '+s.missed],['pending','Оценить · '+s.pending]].map(([k,t])=>btn('filter',t,k===filter?'on':'',`data-filter="${k}"`)).join('')}</div>
  ${r.rows.map((row,i)=>filter==='all'||filter==='missed'&&isMiss(row)||filter==='pending'&&row.points==null?reviewItem(r,row,i,target?.includes(i)): '').join('')||empty('В этом списке больше нет заданий.')}`;
@@ -115,11 +120,13 @@ function review(target){
 let shownDay=dayIndex();
 function render(keep=false,target){
  shownDay=dayIndex();
- const sub=state.sub,st=statistics(sub),view={home,practice,exams,mistakes,progress,settings};
- const body=page==='test'?test():page==='review'?review(target):
+ const sub=state.sub,st=statistics(sub),view={home,practice,exams,mistakes,progress,settings,lab};
+ const body=page==='test'?test():page==='review'?review(target):page==='weekly'?weekly():
  `<div class="line title"><h1>${page==='home'?'Мой план':nav[page]}</h1><span>${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</span></div>
- ${['home','settings'].includes(page)?'':tabs()}${view[page](st)}`;
+ ${['home','settings'].includes(page)||labNow()?'':tabs()}${view[page](st)}`;
  $('#app').innerHTML=`${menu()}<main>${body}</main>`;status();
+ if(page==='lab'&&labView==='theory')labFilter();
+ if(page==='test'&&current.limit)paintTimer(current);
  const w=$('#warning');w.hidden=!warning;w.textContent=warning;
  if(!keep)window.scrollTo(0,0);
 }
@@ -128,22 +135,26 @@ function saveAnswer(el){
  const row=current.rows[current.index];
  if(row.locked)return;
  if(el.id==='answer')row.value=el.value;
+ else if(el.id==='scratch'){row.scratch=el.value;accrue();save();return;}
  else if(el.id==='guess')row.guessed=el.checked;
  else if(el.id==='paper')row.paper=el.checked;
  else if(el.name==='choice')row.value=[...document.querySelectorAll('[name=choice]:checked')].map(e=>e.value).join('');
  else return;
  if($('#words'))$('#words').textContent='Примерно слов — '+countWords(row.value)+'. Проверь объём самостоятельно.';
  $('.here').classList.toggle('filled',isAnswered(row));
+ if($('#blankCount'))$('#blankCount').textContent=current.rows.filter(row=>!isAnswered(row)).length;
  const c=$('[data-act=check]');if(c)c.disabled=!isAnswered(row);
  accrue();save();
 }
 document.addEventListener('input',e=>{
  const el=e.target;
+ if(page==='lab')labInput(el);
  if(page==='test')saveAnswer(el);
  if(page==='review'&&el.dataset.note!=null){current.rows[+el.dataset.note].note=el.value;save();}
 });
 document.addEventListener('change',async e=>{
  const el=e.target,d=el.dataset;
+ if(el.id==='compareA'||el.id==='compareB'){refreshComparison();return;}
  if(el.id==='packFile'&&el.files[0]){
   try{await addPack(el.files[0]);}catch(error){alert(error.message);}
   el.value='';return;
@@ -190,8 +201,13 @@ document.addEventListener('click',async e=>{
  const d=b.dataset,a=d.act;
  flash='';
  if(page==='test'){accrue();save();}
- if(a==='go'){page=d.page;current=null;render();}
- if(a==='sub'){state.sub=d.sub;levelFilter=0;save();render(true);}
+ if(labNow()){labTime();save();}
+ if(a==='go'){page=d.page;current=null;labView='tools';labSearch='';labNumber=0;render();}
+ if(a==='sub'){state.sub=d.sub;levelFilter=0;labSearch='';labNumber=0;save();render(true);}
+ if(a==='lab')labAction(d);
+ if(a==='week')await weeklyAction(d);
+ if(a==='flag'){current.rows[current.index].flagged=!current.rows[current.index].flagged;save();render(true);}
+ if(a==='inspect'){filter='all';render(true,[+d.i]);$(`[data-index="${d.i}"]`)?.scrollIntoView();}
  if(a==='level'){levelFilter=+d.level;render(true);}
  if(a==='addPack')$('#packFile').click();
  if(a==='dayBlock'){
@@ -213,7 +229,8 @@ document.addEventListener('click',async e=>{
  }
  if(a==='finish'){
   const blank=current.rows.filter(row=>!isAnswered(row)).length;
-  if(blank&&!confirm(`Осталось без ответа — ${blank}. За пропуски будет 0 баллов. Сдать работу?`))return;
+  const flagged=current.rows.filter(x=>x.flagged).length;
+  if((blank||flagged)&&!confirm(`Без ответа — ${blank}. Отмечено флажком — ${flagged}. За пропуски будет 0 баллов. Сдать работу?`))return;
   if(expire())return;
   accrue();finish(current);page='review';filter='all';render();
  }
@@ -242,11 +259,11 @@ document.addEventListener('click',async e=>{
 });
 function updateTimer(){
  if(expire())return;
- if(['home','mistakes'].includes(page)&&shownDay!==dayIndex())render(true);
- if(page==='test'&&current.limit)$('#timer').textContent=duration(clockLeft(current));
+ if(['home','mistakes','weekly'].includes(page)&&shownDay!==dayIndex())render(true);
+ if(page==='test'&&current.limit)paintTimer(current);
 }
-document.addEventListener('visibilitychange',()=>{accrue();if(page==='test')save();updateTimer();});
-window.addEventListener('pagehide',()=>{if(page==='test'){accrue();save();}});
+document.addEventListener('visibilitychange',()=>{accrue();labTime();if(page==='test'||labNow())save();updateTimer();});
+window.addEventListener('pagehide',()=>{if(page==='test'||labNow()){accrue();labTime();save();}});
 window.addEventListener('pageshow',updateTimer);
 window.addEventListener('storage',e=>{
  if((e.key===key||e.key===null)&&e.newValue!==lastStored)save();
