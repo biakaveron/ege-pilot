@@ -13,6 +13,36 @@ const modes={
 };
 const reasons=['Не знаю тему','Не вспомнил правило','Ошибка в вычислениях','Не понял условие','Невнимательность','Не хватило времени','Ошибка в оформлении','Другое'];
 const questions=new Map(),catalog={};
+// Номер задаёт уровень по плану КИМ. У упражнения есть своя трудность для подбора.
+const examLevels={
+ social:[[2,4,5,7,10,11,14,16],[19,20,24,25]],
+ russian:[[3,21,22],[]],
+ math:[[5,9,10,11,12,13,14,15,16,17],[18,19]]
+};
+function examLevel(sub,n){
+ const [raised,high]=examLevels[sub];
+ return high.includes(n)?'высокий':raised.includes(n)?'повышенный':'базовый';
+}
+const edition='1.10';
+let archive16;
+// Сохранённые ответы 1.6 должны открываться с тем же условием и порядком вариантов.
+// Наборы пользователя берём только из проверенной резервной копии.
+function taskForRun(r,row,q=questions.get(row.id)){
+ if(!q||r.edition||typeof readArchive16!=='function')return q;
+ if(q.pack)return {...q,archived:true};
+ if(!archive16){
+  archive16=new Map();
+  for(const [sub,bank] of Object.entries(readArchive16()))for(const item of bank){
+   const id=sub+'.'+item.n+'.'+item.variant;
+   const level=item.type==='manual'?3:item.max===2||item.n>subjects[sub].auto/2?2:1;
+   archive16.set(id,{level,...item,id,sub,archived:true});
+  }
+  const typo=archive16.get('russian.14.12');
+  typo.answer='4';
+  typo.explain='Слитно пишутся «сначала» и «отчего». Во втором предложении «ввиду» пишется слитно, а «перенесли на завтра» — раздельно. В старом ключе была ошибка.';
+ }
+ return archive16.get(row.id);
+}
 function loadBank(){
  for(const [sub,s] of Object.entries(subjects)){
   catalog[sub]=window.BANK[sub].map(item=>{
@@ -31,6 +61,22 @@ function parts(value,answer){
  const text=String(value).trim();
  if(/\s/.test(String(answer).trim()))return text.split(/[\s,;]+/);
  return text.replace(/[\s,;]+/g,'').split('');
+}
+// В № 26 переставляются целые номера предложений, а не цифры внутри них.
+function compactNumbers(v,nums){
+ if(!/^\d+$/.test(v)||nums.join('').length!==v.length)return false;
+ if(nums.join('')===v)return true;
+ // В больших пользовательских наборах с неоднозначными префиксами
+ // сохраняем ввод с разделителями, не перебирая все перестановки.
+ if(nums.length>10)return false;
+ const seen=new Set();
+ function match(offset,mask){
+  if(offset===v.length)return true;
+  if(seen.has(mask))return false;
+  seen.add(mask);
+  return nums.some((s,i)=>!(mask&(1<<i))&&v.startsWith(s,offset)&&match(offset+s.length,mask|(1<<i)));
+ }
+ return match(0,0);
 }
 function gradeShort(q,raw){
  const v=String(raw??'').trim();
@@ -54,6 +100,7 @@ function gradeShort(q,raw){
    return q.max===2&&mistakes<=(q.sub==='russian'?2:1)?1:0;
   }
   if(q.type!=='set')return 0;
+  if(q.sub==='russian'&&q.n===26&&/\s/.test(key)&&compactNumbers(v,correct))return q.max;
   // Один неверный выбор, один пропуск или один лишний вариант в обществознании.
   const rest=correct.slice();let extra=0;
   for(const digit of got){
@@ -66,13 +113,28 @@ function gradeShort(q,raw){
 }
 function excludedCriterion(q,marks,i){
  if(q.sub==='russian')return marks?.[0]===0&&(i===1||i===2);
+ if(q.sub==='math'&&q.n===16)return i===1&&marks?.[0]===0;
  return q.sub==='social'&&q.n===24&&i===1&&marks?.[0]!=null&&marks[0]<3;
+}
+function validMark(q,i,n){
+ return Number.isInteger(n)&&n>=0&&n<=q.criteria[i][1]&&
+  !(q.sub==='math'&&q.n===19&&i===2&&n===1);
 }
 function evaluateManual(q,marks,invalid=false){
  if(invalid)return 0;
  if(!Array.isArray(marks)||marks.length!==q.criteria.length||
-    q.criteria.some(([,max],i)=>!Number.isInteger(marks[i])||marks[i]<0||marks[i]>max))return null;
+    q.criteria.some((_,i)=>!validMark(q,i,marks[i])))return null;
  return marks.reduce((sum,n,i)=>sum+(excludedCriterion(q,marks,i)?0:n),0);
+}
+// При импорте сохраняем уже выставленные баллы. В разборе показываем отличие.
+function historicPoints(q,row){
+ if(!q.archived)return false;
+ if(q.id==='russian.14.12')return row.points===gradeShort({...q,answer:'24'},row.value);
+ if(q.sub==='russian'&&q.n===26&&q.type==='set')return row.points===gradeShort({...q,n:0},row.value);
+ if(q.sub==='math'&&[16,19].includes(q.n)&&isAnswered(row)&&row.marks){
+  return row.points===evaluateManual({...q,n:0},row.marks);
+ }
+ return false;
 }
 // Расширение для внешней проверки. Подключается кодом только на странице разбора.
 // Адаптер может дать совет. Итоговый балл всегда подтверждает пользователь.
@@ -110,6 +172,7 @@ function validateSave(s){
  for(const m of s.mocks)check(knownSub(m.sub)&&validScore(m.score)&&typeof m.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(m.date)&&Number.isFinite(Date.parse(m.date))&&new Date(m.date).toISOString().slice(0,10)===m.date);
  const ids=new Set();
  function validateRun(r,finished){
+  check(r&&(r.edition===undefined||r.edition===edition));
   check(obj(r)&&typeof r.id==='string'&&/^[a-z0-9-]{1,60}$/.test(r.id)&&!ids.has(r.id));
   ids.add(r.id);
   check(knownSub(r.sub)&&Object.hasOwn(modes,r.kind)&&typeof r.title==='string'&&Number.isFinite(r.started)&&r.started>0&&Number.isFinite(r.limit)&&r.limit>=0);
@@ -118,7 +181,7 @@ function validateSave(s){
   check(Array.isArray(r.rows)&&r.rows.length>0&&r.rows.length<100&&Number.isInteger(r.index)&&r.index>=0&&r.index<r.rows.length);
   check(new Set(r.rows.map(x=>x.id)).size===r.rows.length);
   for(const row of r.rows){
-   const q=extra.get(row.id)||builtins.get(row.id);
+   const q=taskForRun(r,row,extra.get(row.id)||builtins.get(row.id)||null);
    check(q&&q.sub===r.sub&&typeof row.value==='string'&&Number.isFinite(row.seconds)&&row.seconds>=0);
    check(row.reason==null||row.reason===''||reasons.includes(row.reason));check(row.note==null||typeof row.note==='string');
    for(const flag of ['paper','invalid','locked','guessed','flagged'])check(row[flag]==null||typeof row[flag]==='boolean');
@@ -127,8 +190,9 @@ function validateSave(s){
    check(!row.invalid||q.type==='manual'&&q.sub==='russian');
    check(row.points==null||Number.isInteger(row.points)&&row.points>=0&&row.points<=q.max);
    if(row.marks!=null)check(Array.isArray(row.marks)&&q.type==='manual'&&row.marks.length===q.criteria.length&&row.marks.every((v,i)=>v===null||Number.isInteger(v)&&v>=0&&v<=q.criteria[i][1]));
-   if(q.type!=='manual'&&(finished||row.locked))check(row.points===gradeShort(q,row.value));
-   if(q.type==='manual'&&finished)check(row.points===(isAnswered(row)?evaluateManual(q,row.marks,row.invalid):0));
+   if(row.marks&&!q.archived)check(row.marks.every((v,i)=>v===null||validMark(q,i,v)));
+   if(q.type!=='manual'&&(finished||row.locked))check(row.points===gradeShort(q,row.value)||historicPoints(q,row));
+   if(q.type==='manual'&&finished)check(row.points===(isAnswered(row)?evaluateManual(q,row.marks,row.invalid):0)||historicPoints(q,row));
   }
  }
  for(const [sub,r] of Object.entries(s.active)){check(knownSub(sub)&&r.sub===sub);validateRun(r,false);}
@@ -251,7 +315,7 @@ function makeSession(sub,kind,config={}){
  const list=plan(sub,kind,config);
  if(!list.length)return null;
  const title=modes[kind]+(kind==='exam'?' · вариант '+config.variant:config.topic?' · '+config.topic:config.n?' · № '+config.n:'');
- return {id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),sub,kind,title,started:Date.now(),
+ return {id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),edition,sub,kind,title,started:Date.now(),
   ...(kind==='daily'?{budget:config.minutes}:{}),
   limit:(kind==='exam'?subjects[sub].minutes:kind==='timed'?10:0)*60,index:0,
   rows:list.map(q=>({id:q.id,value:'',seconds:0}))};
@@ -259,7 +323,7 @@ function makeSession(sub,kind,config={}){
 function finish(r){
  if(state.active[r.sub]!==r)return;
  for(const row of r.rows){
-  const q=questions.get(row.id);
+  const q=taskForRun(r,row);
   if(q.type!=='manual')row.points=gradeShort(q,row.value);
   else row.points=isAnswered(row)?null:0;
  }

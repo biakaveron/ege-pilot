@@ -32,7 +32,7 @@ function readPacks(packs){
     // номер, а «12 14» — набор из двух номеров в любом порядке.
     if(sub==='russian'&&q.n===26&&item.options==null){
      requireValue(/^[1-9]\d*(?:\s+[1-9]\d*)*$/.test(q.answer));
-     if(!/\s/.test(q.answer))q.type='text';
+     q.type=/\s/.test(q.answer)?'set':'text';
     }
     if(q.type==='sequence')requireValue(/^[1-9]{5}$/.test(q.answer));
     if(q.type==='set'){

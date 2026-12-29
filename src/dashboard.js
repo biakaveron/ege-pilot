@@ -29,6 +29,7 @@ function scheduleForm(){
 }
 function levelControls(bank){
  return `<div class="line heading"><h2>По темам и номерам</h2><small>Заданий — ${bank.length}</small></div>
+ <small>Здесь выбираешь трудность упражнения. Уровень номера по ФИПИ указан в разборе.</small>
  <div class="levels">${levels.map((text,i)=>btn('level',text,i===levelFilter?'primary':'soft',`data-level="${i}" aria-pressed="${i===levelFilter}"`)).join('')}</div>`;
 }
 function packSettings(){

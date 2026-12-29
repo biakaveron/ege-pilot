@@ -213,6 +213,7 @@ async function main() {
     assert.equal(await page.evaluate(()=>localStorage.getItem(key)),'broken');
     await checkUpdate(browser,base,work);
     await require('./study-browser.cjs')(browser,base,work);
+    await require('./revision-browser.cjs')(browser,base,work);
     assert.deepEqual(failures, [], `Ошибки браузера: ${failures.join('; ')}`);
     console.log(`Playwright сценарии завершены; порт ${port}; предзапусковая выборка ${snapshot.trim().split(/\r?\n/).length} строк.`);
   } finally {

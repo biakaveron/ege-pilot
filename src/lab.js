@@ -156,17 +156,17 @@ function canCheck(q,d){
 }
 function gradeLab(q,d){
  if(q.kind==='match')return d.picks.every((v,i)=>i===v);
- if(q.kind==='build')return d.picks.join(',')===q.answer.join(',');
+ if(q.kind==='build')return [q.answer,...(q.alternatives||[])].some(a=>d.picks.join(',')===a.join(','));
  if(q.kind==='highlight'||q.kind==='comma')return d.picks.length===q.answer.length&&q.answer.every(i=>d.picks.includes(i));
  if(q.kind==='choice'||q.kind==='stress')return d.picks[0]===q.answer;
  return gradeShort({type:'number',answer:q.answer,max:1},d.text)===1;
 }
-function labKey(q){
+function labKey(q,d){
  switch(q.kind){
   case 'stress':return Array.from(q.word).map((c,i)=>i===q.answer?c.toUpperCase():c).join('');
   case 'choice':return q.options[q.answer];
   case 'match':return q.pairs.map(pair=>pair.join(' — ')).join('\n');
-  case 'build':return q.answer.map((v,i)=>(i+1)+'. '+q.parts[v]).join('\n');
+  case 'build':return (d&&gradeLab(q,d)?d.picks:q.answer).map((v,i)=>(i+1)+'. '+q.parts[v]).join('\n');
   case 'comma':return q.chunks.map((chunk,i)=>chunk+(q.answer.includes(i)?',':'')).join(' ');
   case 'highlight':return q.answer.map(i=>q.chunks[i]).join(' ');
   default:return q.answer;
@@ -182,7 +182,7 @@ function workout({tool,d,q}){
  }
  const self=['card','write'].includes(q.kind);
  const checked=d.show&&!self;
- const feedback=checked?`<div class="feedback ${gradeLab(q,d)?'':'miss'}"><b>${gradeLab(q,d)?'Верно':'Проверь ответ'}</b><article>${esc(labKey(q))}</article></div>`:
+ const feedback=checked?`<div class="feedback ${gradeLab(q,d)?'':'miss'}"><b>${gradeLab(q,d)?'Верно':'Проверь ответ'}</b><article>${esc(labKey(q,d))}</article></div>`:
   d.show&&q.kind==='write'?`<div class="sample"><h3>Вариант разбора</h3>${q.sample.map((s,i)=>`<p><b>${esc(q.fields[i])}</b></p><article>${esc(s)}</article>`).join('')}
   <h3>Проверь себя</h3>${q.checks.map((s,i)=>`<label class="paper"><input type="checkbox" data-criterion="${i}" ${d.checks.includes(i)?'checked':''}>${esc(s)}</label>`).join('')}
   <b id="criteriaCount">Выполнено ${d.checks.length} из ${q.checks.length}</b></div>`:'';

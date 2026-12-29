@@ -18,7 +18,7 @@ function checks(){
    assert(q.topic&&q.skill&&q.prompt&&q.explain&&Number.isInteger(q.variant)&&q.variant>0,q.id);
    assert.equal(q.max,expected[sub][q.n-1],q.id);
    assert([1,2,3].includes(q.level),q.id);
-   const pattern=JSON.stringify([q.prompt.trim(),q.passage||'',(q.options||[]).slice().sort()]);
+   const pattern=JSON.stringify([q.prompt.trim(),q.passage||'',(q.options||[]).slice().sort(),q.figure||'']);
    assert(!contents.has(pattern),'Повтор упражнения '+q.id);contents.add(pattern);
    assert(!/undefined|NaN|\[object Object\]/.test(q.prompt+q.explain+(q.options||[]).join('')),q.id);
    if(q.n>s.auto){

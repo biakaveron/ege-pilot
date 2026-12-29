@@ -72,7 +72,7 @@ function comparison(a,b){
 function comparePanel(){
  const runs=examList();
  if(runs.length<2)return panel('Сравнение пробников',empty('Пройди два пробника по этому предмету. Здесь можно будет сравнить баллы, пропуски и время для каждого номера.'));
- const picker=(letter,index)=>`<label>Попытка ${letter==='A'?'А':'Б'}<select id="compare${letter}">${runs.map((r,i)=>`<option value="${r.id}" ${i===index?'selected':''}>${runs.length-i}. ${showDate(r.finished)} · вариант ${questions.get(r.rows[0].id).variant}</option>`).join('')}</select></label>`;
+ const picker=(letter,index)=>`<label>Попытка ${letter==='A'?'А':'Б'}<select id="compare${letter}">${runs.map((r,i)=>`<option value="${r.id}" ${i===index?'selected':''}>${runs.length-i}. ${showDate(r.finished)}${r.edition?'':' · архив 1.6'} · вариант ${questions.get(r.rows[0].id).variant}</option>`).join('')}</select></label>`;
  return panel('Сравнение пробников',`<div class="two">${picker('A',1)}${picker('B',0)}</div><div id="comparison">${comparison(runs[1],runs[0])}</div>`);
 }
 function refreshComparison(){
