@@ -7,8 +7,8 @@ const current=new Map(files.map(f=>[f,fs.readFileSync('docs/'+f)]));
 let source=previous;
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');
- if(!url.pathname.startsWith('/ege-pilot/'))return res.writeHead(404).end();
- const f=url.pathname.slice('/ege-pilot/'.length)||'index.html';
+ if(!url.pathname.startsWith('/exam-guide/'))return res.writeHead(404).end();
+ const f=url.pathname.slice('/exam-guide/'.length)||'index.html';
  if(!source.has(f))return res.writeHead(404).end();
  const type={'.html':'text/html; charset=utf-8','.webmanifest':'application/manifest+json','.css':'text/css','.js':'application/javascript','.png':'image/png'};
  res.writeHead(200,{'Content-Type':type[path.extname(f)],'Cache-Control':'no-store'});res.end(source.get(f));
@@ -17,7 +17,7 @@ async function main(){
  let browser;
  try{
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const url='http://127.0.0.1:'+server.address().port+'/ege-pilot/';
+  const url='http://127.0.0.1:'+server.address().port+'/exam-guide/';
   browser=await chromium.launch({channel:'msedge'});
   const c=await browser.newContext();
   const old=await c.newPage();await old.goto(url);

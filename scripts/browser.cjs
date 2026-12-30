@@ -20,11 +20,11 @@ function serverFor() {
   return http.createServer((req, res) => {
     let target;
     const url = new URL(req.url, 'http://127.0.0.1');
-    if (url.pathname === '/ege-pilot/') target = path.join(root, 'docs', 'index.html');
-    else if (url.pathname === '/ege-pilot.html') target = path.resolve(root, '..', 'ege-pilot.html');
-    else if (url.pathname.startsWith('/ege-pilot/')) target = path.resolve(root, 'docs', decodeURIComponent(url.pathname.slice('/ege-pilot/'.length)));
+    if (url.pathname === '/exam-guide/') target = path.join(root, 'docs', 'index.html');
+    else if (url.pathname === '/exam-guide.html') target = path.resolve(root, '..', 'exam-guide.html');
+    else if (url.pathname.startsWith('/exam-guide/')) target = path.resolve(root, 'docs', decodeURIComponent(url.pathname.slice('/exam-guide/'.length)));
     else { res.writeHead(404).end('Not found'); return; }
-    if (!target.startsWith(path.resolve(root, 'docs') + path.sep) && target !== path.join(root, 'docs', 'index.html') && target !== path.resolve(root, '..', 'ege-pilot.html')) { res.writeHead(403).end(); return; }
+    if (!target.startsWith(path.resolve(root, 'docs') + path.sep) && target !== path.join(root, 'docs', 'index.html') && target !== path.resolve(root, '..', 'exam-guide.html')) { res.writeHead(403).end(); return; }
     fs.readFile(target, (err, body) => {
       if (err) { res.writeHead(404).end('Missing: ' + path.basename(target)); return; }
       res.writeHead(200, { 'content-type': mime[path.extname(target)] || 'application/octet-stream' }).end(body);
@@ -100,7 +100,7 @@ async function main() {
     server.on('connection', socket => { sockets.add(socket); socket.on('close', () => sockets.delete(socket)); });
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
     const port = server.address().port;
-    const base = `http://127.0.0.1:${port}/ege-pilot/`;
+    const base = `http://127.0.0.1:${port}/exam-guide/`;
     for (const channel of ['msedge', 'chrome']) {
       try { browser = await chromium.launch({ channel, headless: true }); break; } catch (e) { failures.push(`${channel}: ${e.message}`); }
     }
@@ -112,7 +112,7 @@ async function main() {
     page.on('pageerror', e => failures.push(e.message));
     page.on('console', m => { if (m.type() === 'error') failures.push(m.text()); });
     await page.addInitScript(() => { const now = Date.now.bind(Date); let shift = 0; Date.now = () => now() + shift; window.__advance = n => { shift += n; }; });
-    await page.goto(pathToFileURL(path.resolve(root,'..','ege-pilot.html')).href);
+    await page.goto(pathToFileURL(path.resolve(root,'..','exam-guide.html')).href);
     await page.locator('[data-mode=diagnostic]').click();
     assert.equal(await page.locator('.steps button').count(),8);
     await page.goto(base, { waitUntil: 'domcontentloaded' });

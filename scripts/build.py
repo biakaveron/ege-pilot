@@ -42,8 +42,8 @@ version = digest.hexdigest()[:16]
 names += ['sw.js','.nojekyll']
 single = html[:html.index('<link')] + '<style>' + css + '</style>\n' + html[html.index('</head>'):]
 single = single.replace('<script src="./app.js"></script>', '<script>'+js.replace('</script',r'<\/script')+'</script>')
-(root.parent / 'ege-pilot.html').write_bytes(single.encode())
-with ZipFile(root.parent / 'ege-pilot-pwa.zip', 'w') as archive:
+(root.parent / 'exam-guide.html').write_bytes(single.encode())
+with ZipFile(root.parent / 'exam-guide-pwa.zip', 'w') as archive:
     for name in names:
         archive.writestr(ZipInfo(name), (docs / name).read_bytes(), compress_type=ZIP_DEFLATED)
 print('Build', version)
