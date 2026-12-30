@@ -5,14 +5,14 @@ function dailyPanel(){
  if(!blocks.length&&deferred)return panel('На сегодня всё',empty('На оставшееся время нет подходящих заданий. Можно увеличить время в настройках или выбрать свободную тренировку.'),manage);
  if(rest||!blocks.length)return panel(rest?'Сегодня выходной':'Учебный период завершён',
   empty(rest?'Свободные тренировки и повторения доступны в любой день.':'Обнови даты экзаменов, чтобы продолжить занятия по плану.'),manage);
- const done=blocks.filter(b=>b.done).length;
- return panel(`На сегодня · ${minutes} мин`,`<div class="dailyMeter"><progress value="${done}" max="${blocks.length}"></progress><small>${done} из ${blocks.length}</small></div>
+ const done=blocks.filter(b=>b.done&&!b.partial).length;
+ return panel(`На сегодня · ${minutes} мин`,`<div class="dailyMeter"><progress value="${done}" max="${blocks.length}"></progress><small>Полностью · ${done} из ${blocks.length}</small></div>
  ${blocks.map(b=>{
  const date=b.days===null?'':b.days===0?'экзамен сегодня':`до экзамена ${b.days} дн.`;
- const info=b.draft?'Продолжи начатую работу':b.pending?'Оцени развёрнутые ответы':b.done?'Занятие выполнено':
+ const info=b.draft?'Продолжи начатую работу':b.pending?'Оцени развёрнутые ответы':b.done?(b.partial?'Сдано с пропусками':'Занятие выполнено'):
  b.tasks.length?`Заданий — ${b.tasks.length} · ${esc(b.tasks[0].skill)}${b.tasks.length>1?' и ещё '+(b.tasks.length-1):''}`:'Выбери короткую тренировку';
  return `<div class="blockRow">${smallIcon(b.sub)}<div><b>${subjects[b.sub].name}</b><span>${b.minutes} мин${date?' · '+date:''}</span>
- <small>${info}</small></div>${b.done&&!b.pending&&!b.draft?`<span class="complete">${icon('check')} Готово</span>`:
+ <small>${info}</small></div>${b.done&&!b.pending&&!b.draft?`<span class="complete">${b.partial?'Частично':icon('check')+' Готово'}</span>`:
  btn('dayBlock',b.draft?'Продолжить':b.pending?'Оценить':b.tasks.length?'Начать':'Выбрать','soft',`data-subject="${b.sub}"`)}</div>`;
  }).join('')}${exhausted?empty('Лимит на сегодня исчерпан. Остальные предметы доступны в свободной тренировке.'):deferred?empty('В план включены только занятия, которые помещаются в оставшееся время.'):''}`,manage);
 }

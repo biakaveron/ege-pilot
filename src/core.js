@@ -9,8 +9,13 @@ const subjects={
 const modes={
  diagnostic:'Диагностика',quick:'Короткий тест',topic:'По теме',number:'По номеру',timed:'На время',
  weak:'Слабые места',errors:'Работа над ошибками',exam:'Пробник',similar:'Похожее задание',
- daily:'План на день',spaced:'Повторение',pack:'Дополнительный набор'
+ daily:'План на день',spaced:'Повторение',pack:'Дополнительный набор',remedy:'Разбор ошибок',
+ express:'Экспресс-тест',themeControl:'Тематическая контрольная',firstPart:'Первая часть',
+ secondPart:'Вторая часть',weekTest:'Срез за неделю'
 };
+const controlKinds=['express','themeControl','firstPart','secondPart','weekTest'];
+const isControl=r=>controlKinds.includes(r.kind);
+const checkpoint=r=>r.kind==='exam'||isControl(r);
 const reasons=['Не знаю тему','Не вспомнил правило','Ошибка в вычислениях','Не понял условие','Невнимательность','Не хватило времени','Ошибка в оформлении','Другое'];
 const questions=new Map(),catalog={};
 // Номер задаёт уровень по плану КИМ. У упражнения есть своя трудность для подбора.
@@ -23,7 +28,7 @@ function examLevel(sub,n){
  const [raised,high]=examLevels[sub];
  return high.includes(n)?'высокий':raised.includes(n)?'повышенный':'базовый';
 }
-const edition='1.11';
+const edition='1.17';
 // variant входит в постоянный ID. Номер пробника хранится отдельно, потому что
 // варианты заданий с суффиксами .3 и .4 уже используются в тренировках.
 const examSets={};
@@ -169,13 +174,19 @@ const reviewService=(()=>{
 })();
 window.EgeReview=reviewService;
 const key='vector-ege-2027-v1';
-const emptyState=()=>({version:1,goals:{},mocks:[],active:{},runs:[],sub:'social',seen:0,packs:[],schedule:defaultSchedule(),labs:{},labLog:[]});
+const emptyState=()=>({version:2,goals:{},mocks:[],active:{},runs:[],sub:'social',seen:0,packs:[],schedule:defaultSchedule(),labs:{},labLog:[],agenda:{},expert:{},backups:{interval:7,last:0}});
 const knownSub=s=>typeof s==='string'&&Object.hasOwn(subjects,s);
 const validScore=n=>Number.isInteger(n)&&n>=0&&n<=100;
 function validateSave(s){
  const check=v=>{if(!v)throw Error('Файл повреждён или от другой версии приложения.');};
  const obj=v=>v&&typeof v==='object'&&!Array.isArray(v);
- check(s?.version===1&&knownSub(s.sub)&&obj(s.active)&&obj(s.goals)&&Array.isArray(s.runs)&&Array.isArray(s.mocks));
+ check([1,2].includes(s?.version)&&knownSub(s.sub)&&obj(s.active)&&obj(s.goals)&&Array.isArray(s.runs)&&Array.isArray(s.mocks));
+ if(s.version===1){
+  s.version=2;s.expert={};s.agenda={};s.backups={interval:7,last:0};
+ }
+ check(obj(s.agenda)&&obj(s.expert)&&obj(s.backups)&&[0,7,14,30].includes(s.backups.interval)&&Number.isSafeInteger(s.backups.last)&&s.backups.last>=0);
+ if(typeof validExpert==='function')check(validExpert(s));
+ if(typeof validAgenda==='function')check(validAgenda(s));
  if(s.schedule===undefined)s.schedule=defaultSchedule();
  if(s.packs===undefined)s.packs=[];
  if(s.labs===undefined)s.labs={};
@@ -188,7 +199,8 @@ function validateSave(s){
  for(const m of s.mocks)check(knownSub(m.sub)&&validScore(m.score)&&typeof m.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(m.date)&&Number.isFinite(Date.parse(m.date))&&new Date(m.date).toISOString().slice(0,10)===m.date);
  const ids=new Set();
  function validateRun(r,finished){
-  check(r&&(r.edition===undefined||r.edition==='1.10'||r.edition===edition));
+  check(r&&(r.edition===undefined||['1.10','1.11',edition].includes(r.edition)));
+  const recent=r.edition==='1.11'||r.edition===edition;
   check(obj(r)&&typeof r.id==='string'&&/^[a-z0-9-]{1,60}$/.test(r.id)&&!ids.has(r.id));
   ids.add(r.id);
   check(knownSub(r.sub)&&Object.hasOwn(modes,r.kind)&&typeof r.title==='string'&&Number.isFinite(r.started)&&r.started>0&&Number.isFinite(r.limit)&&r.limit>=0);
@@ -196,7 +208,9 @@ function validateSave(s){
   check(finished?Number.isFinite(r.finished):!r.finished);
   check(Array.isArray(r.rows)&&r.rows.length>0&&r.rows.length<100&&Number.isInteger(r.index)&&r.index>=0&&r.index<r.rows.length);
   check(new Set(r.rows.map(x=>x.id)).size===r.rows.length);
-  if(r.kind==='exam'&&r.edition===edition){
+  if(isControl(r))check(r.edition===edition&&validControl(r,extra));
+  if(r.kind==='remedy')check(r.edition===edition&&(r.source===undefined||typeof r.source==='string'&&/^[a-z0-9-]{1,60}$/.test(r.source)));
+  if(r.kind==='exam'&&recent){
    const list=examSets[r.sub].get(builtins.get(r.rows[0].id)?.examVariant);
    check(list&&list.length===r.rows.length&&list.every((q,i)=>q.id===r.rows[i].id));
    check(r.limit===subjects[r.sub].minutes*60);
@@ -204,9 +218,9 @@ function validateSave(s){
   for(const row of r.rows){
    const q=taskForRun(r,row,extra.get(row.id)||builtins.get(row.id)||null);
    check(q&&q.sub===r.sub&&typeof row.value==='string'&&Number.isFinite(row.seconds)&&row.seconds>=0);
-   if(q.examVariant>2&&!q.pack)check(r.edition===edition);
-   if(r.kind==='exam'&&!finished)check(!row.locked&&row.points==null);
-   if(r.edition===edition&&r.kind!=='exam')check(!q.examVariant);
+   if(q.examVariant>2&&!q.pack)check(recent);
+   if(checkpoint(r)&&!finished)check(!row.locked&&row.points==null&&row.marks==null);
+   if(recent&&r.kind!=='exam')check(!q.examVariant);
    check(row.reason==null||row.reason===''||reasons.includes(row.reason));check(row.note==null||typeof row.note==='string');
    for(const flag of ['paper','invalid','locked','guessed','flagged'])check(row[flag]==null||typeof row[flag]==='boolean');
    check(row.scratch==null||typeof row.scratch==='string');
@@ -234,6 +248,7 @@ function restore(){
  }
 }
 function save(){
+ if(typeof progressStore!=='undefined'&&progressStore.active)return progressStore.save();
  if(!blocked){
   try{
    if(localStorage.getItem(key)!==lastStored){
@@ -291,6 +306,8 @@ function statistics(sub){
 const training=sub=>catalog[sub].filter(q=>!q.examVariant);
 const variants=(sub,n)=>training(sub).filter(q=>q.n===n);
 function plan(sub,kind,config={}){
+ if(controlKinds.includes(kind))return controlTasks(sub,kind,config);
+ if(kind==='remedy')return skillTasks(sub,config);
  if(kind==='exam')return examSets[sub].get(config.variant)?.slice()||[];
  const bank=training(sub).filter(q=>!config.level||q.level===config.level),stats=statistics(sub);
  // Новые задания идут раньше повторных. Для повторных сначала берём давно решённые.
@@ -340,8 +357,10 @@ function makeSession(sub,kind,config={}){
  if(!list.length)return null;
  const title=modes[kind]+(kind==='exam'?' · вариант '+config.variant:config.topic?' · '+config.topic:config.n?' · № '+config.n:'');
  return {id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),edition,sub,kind,title,started:Date.now(),
+  ...(kind==='remedy'&&config.source?{source:config.source}:{}),
+  ...(kind==='themeControl'?{topic:config.topic}:{}),
   ...(kind==='daily'?{budget:config.minutes}:{}),
-  limit:(kind==='exam'?subjects[sub].minutes:kind==='timed'?10:0)*60,index:0,
+  limit:(controlKinds.includes(kind)?controlMinutes(sub,kind):kind==='exam'?subjects[sub].minutes:kind==='timed'?10:0)*60,index:0,
   rows:list.map(q=>({id:q.id,value:'',seconds:0}))};
 }
 function finish(r){

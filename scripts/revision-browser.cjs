@@ -6,7 +6,7 @@ module.exports=async function checkRevision(browser,url,work){
   const p=await c.newPage(),errors=[];
   p.setDefaultTimeout(5000);p.on('pageerror',err=>errors.push(err.message));
   await p.goto(url);await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
-  await c.setOffline(true);await p.reload();
+  await c.setOffline(true);await p.reload();await p.evaluate(()=>window.vectorReady);
   await p.evaluate(()=>{state.sub='social';launch('exam',{variant:1});});
   for(const n of [9,21]){
    await p.locator('[data-act=jump][data-i="'+(n-1)+'"]').first().click();
@@ -45,8 +45,8 @@ module.exports=async function checkRevision(browser,url,work){
   const last=p.locator('[data-i="18"][data-mark="2"]');
   assert.deepEqual(await last.locator('option').evaluateAll(a=>a.map(v=>v.value)),['','0','2']);
   await last.selectOption('2');
-  await p.evaluate(()=>{validateSave(JSON.parse(localStorage.getItem(key)));});
-  await p.reload();assert.equal(await p.evaluate(()=>blocked),false);
+  await p.evaluate(async()=>{await progressStore.flush();validateSave(JSON.parse((await progressStore.read()).raw));});
+  await p.reload();await p.evaluate(()=>window.vectorReady);assert.equal(await p.evaluate(()=>blocked),false);
   assert.equal(await p.evaluate(()=>state.runs[0].rows[18].marks[2]),2);
   assert.deepEqual(errors,[]);
   console.log('Рисунки, таймер, разбор и ограничения самооценки проверены без сети.');

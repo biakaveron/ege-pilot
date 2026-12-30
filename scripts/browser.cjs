@@ -41,14 +41,17 @@ async function checkUpdate(browser,base,work) {
     const p=await context.newPage();
     p.setDefaultTimeout(4500);
     p.on('pageerror',err=>errors.push(err.message));
-    await p.goto(base);
-    await p.evaluate(async()=>{
-      await navigator.serviceWorker.ready;
+    await p.addInitScript(()=>{
+      if(localStorage.getItem('vector-ege-2027-v1'))return;
       const old={version:1,goals:{math:84},sub:'math',runs:[],seen:0,mocks:[],active:{
         math:{id:'old-draft',sub:'math',kind:'quick',title:'Короткий тест',index:0,limit:0,
           started:Date.now(),rows:[{id:'math.1.1',seconds:50,value:'24'}]}}};
       localStorage.setItem('vector-ege-2027-v1',JSON.stringify(old));
     });
+    await p.goto(base);
+    await p.evaluate(async()=>{await window.vectorReady;await navigator.serviceWorker.ready;await progressStore.flush();});
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.getItem(key)).version),1);
+    assert.equal(await p.evaluate(async()=>JSON.parse((await progressStore.read()).raw).version),2);
     await context.setOffline(true);
     await p.reload();
     await click(p,'resume');
@@ -193,12 +196,21 @@ async function main() {
     assert.match(await page.locator('.feedback').innerText(),/Верно · 2 из 2/);
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     const tab=await context.newPage();await tab.goto(base);
-    await tab.evaluate(()=>{state.goals.math=94;save();});
+    await tab.evaluate(async()=>{await window.vectorReady;state.goals.math=94;await save();});
     await page.locator('#warning').waitFor();
     await go(page,'home');
-    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem(key)).goals.math),94);
+    assert.equal(await page.evaluate(async()=>JSON.parse((await progressStore.read()).raw).goals.math),94);
     await tab.close();
-    await page.evaluate(()=>localStorage.setItem(key,'broken'));
+    await page.evaluate(async()=>{
+      const snapshot=await progressStore.read();
+      await new Promise((ok,fail)=>{
+       const req=indexedDB.open('vector-ege-2027');
+       req.onsuccess=()=>{const db=req.result,tx=db.transaction('progress','readwrite');
+        tx.objectStore('progress').put({...snapshot,raw:'broken'},'student');
+        tx.oncomplete=()=>{db.close();ok();};tx.onabort=fail;
+       };req.onerror=fail;
+      });
+    });
     await page.reload();
     await go(page,'settings');
     await page.locator('#goals input[name=math]').fill('83');
@@ -210,11 +222,13 @@ async function main() {
       if(action==='export')assert.equal(JSON.parse(body).goals.math,83);
       else assert.equal(body,'broken');
     }
-    assert.equal(await page.evaluate(()=>localStorage.getItem(key)),'broken');
+    assert.equal(await page.evaluate(async()=>(await progressStore.read()).raw),'broken');
     await checkUpdate(browser,base,work);
     await require('./study-browser.cjs')(browser,base,work);
     await require('./revision-browser.cjs')(browser,base,work);
     await require('./exams-browser.cjs')(browser,base,work);
+    await require('./release-browser.cjs')(browser,base,work);
+    await require('./storage-browser.cjs')(browser,base);
     assert.deepEqual(failures, [], `Ошибки браузера: ${failures.join('; ')}`);
     console.log(`Playwright сценарии завершены; порт ${port}; предзапусковая выборка ${snapshot.trim().split(/\r?\n/).length} строк.`);
   } finally {

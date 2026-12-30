@@ -44,9 +44,9 @@ function examReport(r){
   return btn('inspect',`<b>№ ${q.n}${row.flagged?' ⚑':''}</b><progress value="${row.seconds}" max="${peak}"></progress><span>${duration(row.seconds)}</span>
   <span class="tag ${row.points==null?'wait':isMiss(row)?'bad':''}">${row.points==null?'Оценить':!isAnswered(row)?'Пропуск':row.points+' / '+q.max}</span>`,'timeRow',`data-i="${i}"`);
  }).join('');
- return panel('Стратегия пробника',`<div class="strip"><div><b>${duration(examElapsed(r))}</b>Прошло по таймеру</div><div><b>${duration(studyTime(r))}</b>На экране заданий</div></div>
+ return panel(isControl(r)?'Как распределилось время':'Стратегия пробника',`<div class="strip"><div><b>${duration(examElapsed(r))}</b>Прошло по таймеру</div><div><b>${duration(studyTime(r))}</b>На экране заданий</div></div>
  ${strategy(r).map(t=>`<p>${esc(t)}</p>`).join('')}
- <details class="timings"><summary>Время по каждому номеру</summary><p class="quiet">Полосы показывают время относительно самого долгого задания. Выбери номер для разбора.</p>${timeList}</details>`,goBtn('exams','Сравнение'));
+ <details class="timings"><summary>Время по каждому номеру</summary><p class="quiet">Полосы показывают время относительно самого долгого задания. Выбери номер для разбора.</p>${timeList}</details>`,isControl(r)?goBtn('controls','К контрольным'):goBtn('exams','Сравнение'));
 }
 const examList=()=>state.runs.filter(r=>r.sub===state.sub&&r.kind==='exam');
 function comparison(a,b){

@@ -8,7 +8,7 @@ function weekRange(start){
  return fmt(start)+' — '+fmt(start+6);
 }
 function weekStats(start){
- const subjectsData=Object.fromEntries(names.map(k=>[k,{answered:0,correct:0,pending:0,earned:0,max:0,seconds:0,drills:0,hits:0,skills:new Map()}]));
+ const subjectsData=Object.fromEntries(names.map(k=>[k,{answered:0,correct:0,pending:0,earned:0,max:0,seconds:0,drills:0,hits:0,writing:0,skills:new Map()}]));
  const days=Array.from({length:7},()=>({count:0,seconds:0})),last=new Map(),fixed=new Set(),newIssues=new Set();
  const graded=[];
  for(const run of state.runs.slice().sort((a,b)=>a.finished-b.finished)){
@@ -40,6 +40,16 @@ function weekStats(start){
    g.drills++;g.hits+=e.ok?1:0;
   }
   graded.push({day,at:e.at,id:'lab.'+e.code+'.'+e.index,miss:!e.ok});
+ }
+ if(typeof expertLog==='function')for(const e of expertLog()){
+  const day=dayIndex(e.at)-start;
+  if(day>=7)continue;
+  if(e.ok!==null)graded.push({day,at:e.at,id:'expert.'+e.id,miss:!e.ok});
+  if(day<0)continue;
+  const g=subjectsData[e.sub];
+  days[day].seconds+=e.seconds;days[day].count++;g.seconds+=e.seconds;
+  if(e.ok===null)g.writing++;
+  else{g.drills++;g.hits+=Number(e.ok);}
  }
  for(const {id,miss,day} of graded.sort((a,b)=>a.at-b.at)){
   if(day>=0){
@@ -86,7 +96,7 @@ function reportText(start){
   'Ответы по дням · '+w.days.map((d,i)=>['Пн','Вт','Ср','Чт','Пт','Сб','Вс'][i]+' '+d.count).join(', '),'',
   ...names.map(k=>{
    const g=w.subjectsData[k];
-   return `${subjects[k].name} · ${duration(g.seconds)}. Ответов в работах — ${g.answered}. ${g.max?'Первичные баллы за проверенное — '+g.earned+' из '+g.max+'.':'Нет оценённых работ.'} Ждут оценки — ${g.pending}. Практикум — верно ${g.hits} из ${g.drills}.`;
+   return `${subjects[k].name} · ${duration(g.seconds)}. Ответов в работах — ${g.answered}. ${g.max?'Первичные баллы за проверенное — '+g.earned+' из '+g.max+'.':'Нет оценённых работ.'} Ждут оценки — ${g.pending}. Практикум — верно ${g.hits} из ${g.drills}. Самопроверок второй части — ${g.writing}.`;
   }),'',...(wins.length?['Что получилось',...wins,'']:[]),'Следующая неделя',...notes].join('\n');
 }
 function weekly(){
@@ -103,7 +113,7 @@ function weekly(){
  return `<section><h3>${subjects[k].name}</h3>
  <p>${duration(g.seconds)} · ответов в работах — ${g.answered}</p>
  <p>${g.max?`Баллы за проверенное · ${g.earned} из ${g.max}`:'Нет оценённых работ'}${g.pending?' · ждут оценки '+g.pending:''}</p>
- <p>Практикум · верно ${g.hits} из ${g.drills}</p></section>`;
+ <p>Практикум · верно ${g.hits} из ${g.drills}</p><p>Самопроверок второй части — ${g.writing}</p></section>`;
  }).join('')}</div>
  ${wins.length?`<h2>Что получилось</h2>${list(wins)}`:''}<h2>Следующая неделя</h2>${list(notes)}
  <small>Учтены сданные работы и завершённые упражнения практикума по дню завершения. Время — на экране заданий. Исправление засчитывается за уверенный ответ на то же задание. Пропуски влияют на баллы, но не входят в число ответов. Карточки и письменные упражнения оцениваются самостоятельно.</small></div>

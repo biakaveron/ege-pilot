@@ -1,4 +1,5 @@
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 :root{--ink:#172e32;--muted:#597072;--sea:#126455;--dark:#153f3d;--line:#dce4df;--lime:#c1f782;--wash:#edf4ef;color:var(--ink);background:#f6f8f5;font:16px/1.5 "Segoe UI",Arial,sans-serif}
 body,h1,h2,h3,p{margin:0}
 body{overflow-wrap:anywhere}
@@ -379,4 +380,108 @@ fieldset[disabled] button:disabled{opacity:1;cursor:default}
  #weekReport h2{break-after:avoid;font-size:16pt;margin:12px 0}
  #weekReport p,#weekReport li,#weekReport small{font-size:10pt}
  .dayChart span{print-color-adjust:exact}
+}
+
+.sectionLinks,.controlGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin:16px 0}
+.sectionLinks .action{border-radius:16px;padding:15px;min-width:0}
+.sectionLinks .action>.icon:first-child{width:24px;height:24px;flex-shrink:0}
+.sectionLinks .action small{font-weight:450}
+.sectionLinks .action:hover{border-color:var(--sea)}
+.backupHint{background:#fff3dc;border-radius:16px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:15px 0}
+.controlGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.controlCard{margin:0;display:flex;flex-direction:column;align-items:flex-start;gap:14px;min-width:0}
+.controlCard>.line:first-child{margin:0;width:100%}
+.controlCard label{width:100%}
+.timePill{display:inline-flex;align-items:center;gap:6px;border-radius:10px;font-size:14px;background:var(--wash);color:var(--sea);padding:6px 10px}
+.timePill .icon{width:16px;height:16px}
+.controlCard .primary{margin-top:auto}
+@media(min-width:881px){.controlCard:last-child{grid-column:span 2}}
+@media(max-width:880px){.controlGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.sectionLinks .action{padding:10px 14px}.sectionLinks .action small{margin-top:2px}.sectionLinks{gap:8px}}
+
+.skillCard,.skillIssue,.skillMore{border-top:1px solid var(--line);padding:15px 0}
+.skillTotals{display:grid;grid-template-columns:1.3fr 1fr 1.15fr}
+.skillTotals>div{min-width:0;padding:12px}
+@media(max-width:500px){
+ .skillTotals>div{font-size:12px;padding:10px 6px}
+ .skillTotals>div b{font-size:17px}
+}
+.skillCard summary,.skillEntry,.skillDetail{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.skillCard>summary:before{content:'›';font-size:23px;color:var(--sea)}
+.skillCard[open]>summary:before{transform:rotate(90deg)}
+.skillCard summary>span:first-child,.skillDetail>div:last-child{flex:1;min-width:0}
+.skillPct{font-size:19px;font-weight:650;color:var(--sea)}
+.skillEntry{border-bottom:1px solid var(--line);padding:8px 0}
+.skillEntry button{max-width:48%}
+.skillCard h3,.skillHelp,.skillCard>button,.skillMore summary{margin:12px 0}
+.skillDetail{align-items:flex-start;margin:12px 0;font-size:15px}
+.skillDetail>div:first-child{width:30%}
+.skillDetail button{min-height:32px;padding:4px 0}
+.skillDetail small{margin-bottom:4px}
+.skillIssue .line>b{flex:1 1 250px}
+.skillLesson{margin:16px 0;padding:16px;background:var(--wash);border-radius:14px}
+.skillLesson strong,.skillLesson b{display:block}
+.skillLesson strong{color:var(--sea);margin:4px 0}
+.skillLesson .articleBox,.skillCard .articleBox{background:white;margin:12px 0 0}
+.skillCard .articleBox summary{justify-content:flex-start}
+@media(max-width:600px){
+ .skillEntry,.skillDetail{display:block}
+ .skillDetail>div:first-child,.skillEntry button{width:auto;max-width:100%}
+ .skillEntry button{padding-left:0}
+ .skillCard summary{gap:8px}
+}
+
+.xp .panel{min-width:0;scroll-margin-top:16px}
+.xp .panel>*+*,.xp details[open]>*+*{margin-top:14px}
+.xp .panel>.line:first-child{margin-bottom:0}
+.xp .panel:focus{outline:none}
+.xp .panel h2{font-size:clamp(20px,2.1vw,23px)}
+.xp .xp-text{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere;max-width:78ch}
+.xp .xp-row{padding-top:16px;border-top:1px solid var(--line)}
+.xp .xp-row>*+*{margin-top:10px}
+.xp .xp-row select{width:auto;min-width:115px;margin:6px 0}
+.xp .xp-row h3{font-size:17px}
+.xp .box+.box,.xp .box .xp-text{margin-top:8px}
+.xp .buttons{gap:8px}
+.xp .buttons button{overflow-wrap:anywhere}
+.xp input[type=text]{max-width:22em}
+.xp .xp-ok{color:var(--sea)}
+.xp .xp-fix{color:#96401e}
+.xp details{border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.xp summary{color:var(--sea);font-weight:600}
+.xp small,.xp [role=status]:not(:empty){display:block;margin-top:8px}
+.xp [role=status]{font-weight:600}
+@media(max-width:550px){.xp .buttons>button{flex:1 1 100%;justify-content:flex-start}.xp .panel{padding:16px}.xp .xp-row select{width:100%}}
+
+.calGoals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.calGoals>div,.calSchool{padding:16px;background:var(--wash);border-radius:14px}
+.calGoals .symbol{margin-right:8px;vertical-align:middle}
+.calGoals strong{display:block;font-size:23px;margin:6px 0;color:var(--sea)}
+.calGoals progress,.calSkill progress{height:6px;margin:8px 0 0}
+.calDay{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:12px}
+.calNow{border:2px solid var(--sea)}
+.calDay>.line,.calParent details{margin-bottom:14px}
+.calActual{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.calActual button{padding-left:0}
+.calDay details,.calParent h2,.calParent h3{margin-top:12px}
+.calDay summary,.calParent summary{color:var(--sea)}
+.calDay ul,.calParent ul{padding-left:20px}
+.calNav label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.calNav input{margin:8px 0;width:auto}
+.calCompare>div{display:grid;grid-template-columns:1.75fr 1fr 1fr;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.calCompare>div:first-child{font-weight:600;color:var(--sea)}
+.calCompare span+span{text-align:right}
+.calRibbon{display:flex;gap:4px;flex-wrap:wrap;margin:15px 0}
+.calRibbon span{min-width:24px;padding:6px 2px;background:#e4ebe6;text-align:center;border-radius:6px;font-size:14px;flex:1}
+.calRibbon .studied{color:#fff;background:var(--sea);font-weight:bold}
+.calSkill{padding:8px 0}
+#parentStatus{margin:10px 0}
+@media(max-width:740px){
+ .calGoals{grid-template-columns:1fr}
+ .calGoals strong{font-size:20px}
+ .calDay{padding:14px}
+ .calNav button,.calCompare{font-size:14px}
+ .calNav button{padding:10px}
+ .calCompare>div{grid-template-columns:minmax(0,1fr) auto auto}
+ .calCompare span+span{min-width:62px}
 }

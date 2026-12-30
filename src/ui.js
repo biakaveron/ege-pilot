@@ -1,6 +1,11 @@
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const paths={
+ calendar:'M3 5h18v16H3z M7 3v4 M17 3v4 M3 10h18 M7 15l3 3 6-5',
+ expert:'M4 3h16v18H4z M8 8h8 M8 14l3 3 5-6',
+ skills:'M12 3l9 5-9 5-9-5z M3 12l9 5 9-5 M3 16l9 5 9-5',
+ parent:'M4 20v-1a6 6 0 0 1 12 0v1 M6 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0 M17 4q6 4 0 7 M18 14q4 1 4 6',
+ controls:'M9 2h6 M12 2v3 M18 7l2-2 M20 13a8 8 0 1 0-16 0 8 8 0 1 0 16 0 M12 9v4l3 2',
  lab:'M2 5q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1z M12 6v15 M5 10h4 M5 14h4 M15 10h4 M15 14h4',
  flag:'M5 22V3q4-2 8 0t7 0v11q-3 2-7 0t-8 0',
  home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
@@ -19,6 +24,16 @@ const paths={
 const icon=k=>`<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[k]}"/></svg>`;
 const nav={home:'Обзор',lab:'Практикум',practice:'Тренировка',exams:'Пробники',mistakes:'Ошибки',progress:'Прогресс',settings:'Настройки'};
 const names=studyOrder;
+const sections={
+ calendar:{title:'Календарь',parent:'home',hint:'Занятия и цели на неделю'},
+ skills:{title:'Карта навыков',parent:'progress',hint:'Прогресс и повторение'},
+ controls:{title:'Контрольные',parent:'exams',hint:'Срезы и части экзамена'},
+ expert:{title:'Вторая часть',parent:'lab',hint:'Проверь работу как эксперт'},
+ parent:{title:'Для родителей',parent:'progress',hint:'Отчёт за месяц и обмен файлом'}
+};
+function sectionLinks(...keys){
+ return `<div class="sectionLinks">${keys.map(k=>goBtn(k,icon(k)+`<span><b>${sections[k].title}</b><small>${sections[k].hint}</small></span>`+icon('arrow'),'action')).join('')}</div>`;
+}
 const showDate=ms=>new Date(ms).toLocaleDateString('ru-RU',{day:'numeric',month:'short',year:'numeric'});
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
 const minuteTime=n=>Math.floor(n/60)+' ч '+n%60+' мин';
@@ -45,7 +60,7 @@ function art(){
 }
 let page='home',current=null,filter='all',ready=location.protocol==='file:',offlineText='',flash='';
 function menu(){
- return `<aside>${logo()}<nav>${Object.entries(nav).filter(([k])=>k!=='settings').map(([k,v])=>goBtn(k,icon(k)+`<span>${v}</span>`,page===k?'on':'')).join('')}</nav>
+ return `<aside>${logo()}<nav>${Object.entries(nav).filter(([k])=>k!=='settings').map(([k,v])=>goBtn(k,icon(k)+`<span>${v}</span>`,(sections[page]?.parent||page)===k?'on':'')).join('')}</nav>
  ${goBtn('settings',icon('settings')+'<span>Настройки</span>','sidePrefs '+(page==='settings'?'on':''))}<div class="status"></div></aside>`;
 }
 function status(){
@@ -85,7 +100,7 @@ function recommendation(st){
 function home(st){
  const [title,desc,action]=recommendation(st);
  return `<section class="hero">${art()}<div><div class="eyebrow">${icon('aim')} Рекомендация <i></i> ${subjects[state.sub].name}</div>
- <h2>${title}</h2><p>${desc}</p>${action}</div></section>${labShortcut()}${dailyPanel()}${subjectCards()}
+ <h2>${title}</h2><p>${desc}</p>${action}</div></section>${backupHint()}${sectionLinks('calendar','controls','expert')}${dailyPanel()}${subjectCards()}${labShortcut()}${sectionLinks('skills','parent')}
  <div class="heading line"><h2>Быстрый старт</h2></div><div class="cards actions">
  ${[['practice','По теме','Выбери навык или номер'],['exams','Пробный ЕГЭ','Четыре варианта с таймером'],['mistakes','Разбор ошибок',st.mistakes.length?'К повторению · '+st.mistakes.length:'Ответы и объяснения']].map(([p,t,h])=>goBtn(p,icon(p)+`<span><b>${t}</b><small>${h}</small></span>`+icon('arrow'),'action')).join('')}</div>`;
 }
@@ -97,7 +112,7 @@ function practice(st){
  const bank=training(state.sub).filter(q=>!levelFilter||q.level===levelFilter),topics=[...new Set(bank.map(q=>q.topic))];
  return draft()+`<div class="cards actions">${[['diagnostic','8 заданий без подсказок'],['quick','10 заданий с проверкой'],['timed','5 заданий за 10 минут']].map(([k,h])=>startBtn(k,`<span><b>${modes[k]}</b><small>${h}</small></span>${icon('arrow')}`,'action')).join('')}</div>`+
  (st.weak.length?panel('Что повторить',weakList(st),startBtn('weak','Смешанная тренировка')):'')+
- labShortcut()+packButtons()+levelControls(bank)+
+ sectionLinks('skills','controls')+labShortcut()+packButtons()+levelControls(bank)+
  panel('Выбери тему',`<div class="two">${topics.map(topic=>startBtn('topic',`<span>${esc(topic)}</span>${icon('arrow')}`,'pick',`data-topic="${esc(topic)}"`)).join('')}</div>`)+
  panel('Задания по номеру',`<div class="two">${Array.from({length:subjects[state.sub].count},(_,i)=>{
  const a=bank.filter(q=>q.n===i+1);return a.length?startBtn('number',`<strong>№ ${i+1}</strong><span>${esc(a[0].skill)}</span><small>×${a.length}</small>`,'pick',`data-n="${i+1}"`):'';
@@ -145,7 +160,7 @@ function exams(st){
  <p>Отмечай сложные задания флажком, веди черновик и возвращайся к пропускам. Таймер предупредит за 30, 10, 5 и 1 минуту. Когда время закончится, работа сдастся автоматически.</p>
  <p>Первые ${s.auto} заданий проверяются автоматически. Остальные оцени по критериям после сдачи. Можно писать на бумаге.</p>
  <p>Эти задания не встречаются в тренировках. При повторном прохождении варианта условия останутся прежними.</p></details>`,
- `<small>Оценено вариантов · ${completed} из ${numbers.length}</small>`)+comparePanel()+panel('Как считаются баллы',`<p>Это авторские тренировочные варианты по структуре ЕГЭ 2027. Разбор и критерии адаптированы для самопроверки. Результат в первичных баллах ориентировочный.</p><p>Если есть результат школьного пробника по шкале до 100, ${goBtn('settings','внеси его в настройки')}, чтобы сравнить с целью.</p>`);
+ `<small>Оценено вариантов · ${completed} из ${numbers.length}</small>`)+sectionLinks('controls')+comparePanel()+panel('Как считаются баллы',`<p>Это авторские тренировочные варианты по структуре ЕГЭ 2027. Разбор и критерии адаптированы для самопроверки. Результат в первичных баллах ориентировочный.</p><p>Если есть результат школьного пробника по шкале до 100, ${goBtn('settings','внеси его в настройки')}, чтобы сравнить с целью.</p>`);
 }
 function weakList(st){
  return st.weak.slice(0,4).map(g=>{
@@ -160,13 +175,13 @@ function mistakes(st){
 }
 function progress(st){
  const sub=state.sub,mocks=getMocks(sub),m=mocks[0],goal=state.goals[sub];
- const entries=st.runs.map(r=>{
+ const entries=st.runs.filter(r=>!isControl(r)).map(r=>{
  const s=score(r);return `<div class="item"><div><b>${esc(r.title)}</b><small>${showDate(r.finished)}${s.graded?' · '+s.earned+' из '+s.graded+' первичных':''}${s.pending?' · ждут оценки '+s.pending:''}</small></div>${runBtn(r,'Разбор '+icon('arrow'))}</div>`;
  });
  const history=entries.slice(0,3).join('')+(entries.length>3?`<details><summary>Предыдущие занятия · ${entries.length-3}</summary>${entries.slice(3).join('')}</details>`:'');
- return weeklyShortcut()+goalSummary()+panel('Цель и школьные пробники',`<h3>${goal?goal+' / 100':'Цель не задана'}${m&&goal?(m.score>=goal?' · цель достигнута':' · до цели ещё '+(goal-m.score)):''}</h3>${forecast(sub)}
+ return sectionLinks('skills','parent')+weeklyShortcut()+goalSummary()+panel('Цель и школьные пробники',`<h3>${goal?goal+' / 100':'Цель не задана'}${m&&goal?(m.score>=goal?' · цель достигнута':' · до цели ещё '+(goal-m.score)):''}</h3>${forecast(sub)}
  ${m?`<div class="strip">${mocks.map(x=>`<div><b>${x.score}</b>${showDate(x.date+'T12:00')}</div>`).join('')}</div>`:empty('Добавь результат по 100-балльной шкале. Процент за тренировку считается отдельно.')}`,goBtn('settings','Изменить'))+
- gainPanel(st)+
+ gainPanel(st)+controlHistory(sub)+
  panel('История занятий',history||empty('Пройди первую тренировку, чтобы увидеть результат.'),goBtn('practice','К тренировкам'))+
  knowledgeMap(st)+
  (st.topics.length?panel('Успехи по темам',empty('До 12 последних проверенных ответов по каждой теме. Полоса показывает долю полученных первичных баллов.')+
@@ -180,7 +195,7 @@ function settings(){
  <label>Дата<input type="date" name="date" required max="${today()}" value="${today()}"></label><label>Балл из 100<input type="number" name="score" min="0" max="100" required></label></div>
  <button class="primary">Добавить результат</button></form>
  ${state.mocks.map((x,i)=>`<div class="item">${subjects[x.sub].name} · ${showDate(x.date+'T12:00')} · ${x.score} / 100 ${btn('delete','Удалить','link',`data-i="${i}"`)}</div>`).join('')}`)+
- panel('Сохранение и перенос',`<div class="status"></div><p>Ответы хранятся только в этом браузере на устройстве. Перед очисткой данных, обновлением автономного файла или переходом на другое устройство скачай копию.</p>
+ panel('Сохранение и перенос',`<div class="status"></div>${backupHint(true)}<p>Ответы хранятся только в этом браузере на устройстве. Перед очисткой данных, обновлением автономного файла или переходом на другое устройство скачай копию.</p>
  <div class="buttons">${btn('export','Скачать копию','primary')}${btn('import','Загрузить копию')}${damaged!==null?btn('original','Скачать повреждённый оригинал'):''}<input hidden type="file" id="backup" accept=".json,application/json"></div>`)+
- packSettings()+panel('Что нового',`<b>Вектор · 1.11</b><p>По два новых пробника на каждый предмет. Открой варианты 3 и 4 в разделе «Пробники». На карточках теперь видны последняя оценка и незавершённые работы.</p><b>1.10</b><p>Профильная математика. Добавлены чертежи и графики с увеличением. Обновлены задачи и критерии самопроверки.</p><b>1.9</b><p>Русский язык. Стало больше работы с текстом и контекстом. В № 26 можно писать номера слитно или через пробел.</p><b>1.8</b><p>Обществознание. Анализируй диаграммы опросов, графики рынка и тексты, обосновывай ответы.</p><b>1.7</b><p>Исправлены ключи и начисление баллов. Прежние попытки доступны в истории со своими условиями.</p><b>1.6</b><p>Флажки и черновики в пробниках, предупреждения таймера, анализ времени и сравнение попыток. В прогрессе доступен недельный отчёт для печати и отправки.</p><b>1.5</b><p>Предметные тренажёры с сохранением ответов и повторением трудных упражнений.</p><b>1.4</b><p>Справочник по всем номерам ЕГЭ с поиском, примерами и разбором частых ошибок.</p><b>1.3</b><p>Карта знаний по каждому номеру, динамика пробников и подсказки для повторения.</p><b>1.2</b><p>План на день, интервальные повторения и отметка «Ответил наугад».</p><b>1.1</b><p>900 встроенных заданий, три уровня сложности, отдельные контрольные варианты и импорт наборов.</p><b>1.0</b><p>Три предмета, самопроверка, журнал ошибок и автономная работа.</p>`);
+ sectionLinks('parent')+packSettings()+panel('Что нового',`<b>Вектор · 1.17</b><p>Сформируй отчёт за месяц или открой полученный файл отдельно от своих занятий. История и черновики переносятся в IndexedDB. Появились напоминания о резервных копиях.</p><b>1.16</b><p>Открой календарь с главного экрана. В нём видны нагрузка по дням, цели на неделю и выполнение плана.</p><b>1.15</b><p>Пять контрольных режимов с таймером и отдельной историей.</p><b>1.14</b><p>В практикуме можно оценить чужое решение по критериям и подготовить собственное.</p><b>1.13</b><p>Карта навыков показывает, где теряются баллы и что пора повторить.</p><b>1.12</b><p>Из разбора пробника можно начать занятие по своим ошибкам.</p><b>1.11</b><p>По два новых пробника на каждый предмет. Открой варианты 3 и 4 в разделе «Пробники». На карточках теперь видны последняя оценка и незавершённые работы.</p><b>1.10</b><p>Профильная математика. Добавлены чертежи и графики с увеличением. Обновлены задачи и критерии самопроверки.</p><b>1.9</b><p>Русский язык. Стало больше работы с текстом и контекстом. В № 26 можно писать номера слитно или через пробел.</p><b>1.8</b><p>Обществознание. Анализируй диаграммы опросов, графики рынка и тексты, обосновывай ответы.</p><b>1.7</b><p>Исправлены ключи и начисление баллов. Прежние попытки доступны в истории со своими условиями.</p><b>1.6</b><p>Флажки и черновики в пробниках, предупреждения таймера, анализ времени и сравнение попыток. В прогрессе доступен недельный отчёт для печати и отправки.</p><b>1.5</b><p>Предметные тренажёры с сохранением ответов и повторением трудных упражнений.</p><b>1.4</b><p>Справочник по всем номерам ЕГЭ с поиском, примерами и разбором частых ошибок.</p><b>1.3</b><p>Карта знаний по каждому номеру, динамика пробников и подсказки для повторения.</p><b>1.2</b><p>План на день, интервальные повторения и отметка «Ответил наугад».</p><b>1.1</b><p>900 встроенных заданий, три уровня сложности, отдельные контрольные варианты и импорт наборов.</p><b>1.0</b><p>Три предмета, самопроверка, журнал ошибок и автономная работа.</p>`);
 }

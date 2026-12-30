@@ -109,7 +109,7 @@ function lab(){
  <label>Найти в справочнике<input id="labQuery" type="search" value="${esc(labSearch)}" placeholder="Термин, правило или пример"></label>
  <label>Номер ЕГЭ<select id="labNumber"><option value="0">Все номера</option>${Array.from({length:subjects[state.sub].count},(_,i)=>`<option value="${i+1}" ${labNumber===i+1?'selected':''}>№ ${i+1}</option>`).join('')}</select></label></div>
  <small id="articleCount"></small>${articles.map((a,i)=>articleBlock(a,i)).join('')}</section>`;
- return switcher+`<div class="toolGrid">${tools.map((tool,i)=>{
+ return switcher+sectionLinks('expert')+`<div class="toolGrid">${tools.map((tool,i)=>{
   const d=state.labs[toolCode(state.sub,tool.id)],finished=d?.pos===d?.order.length&&!!d;
   return studyButton('open',`<span class="toolTop"><span class="toolNum">${String(i+1).padStart(2,'0')}</span><small>№ ${tool.nums.join(', ')}</small>${icon('arrow')}</span>
   <b>${esc(tool.title)}</b><span>${esc(tool.description)}</span>

@@ -9,7 +9,7 @@ module.exports=async function checkExams(browser,url,work){
   const card=v=>p.locator('[data-exam="'+v+'"]');
   const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   await p.goto(url);await p.evaluate(()=>navigator.serviceWorker.ready.then(()=>true));
-  await context.setOffline(true);await p.reload();
+  await context.setOffline(true);await p.reload();await p.evaluate(()=>window.vectorReady);
   for(const [sub,count,manual] of [['social',25,24],['russian',27,27],['math',19,16]]){
    await go('exams');
    await p.locator('[data-act=sub][data-sub="'+sub+'"]').first().click();
@@ -33,7 +33,7 @@ module.exports=async function checkExams(browser,url,work){
     await p.locator('[data-act=flag]').click();
     await p.locator('.steps [data-i="'+(manual-1)+'"]').click();
     await p.locator('#paper').check();
-    await p.reload();await go('exams');
+    await p.reload();await p.evaluate(()=>window.vectorReady);await go('exams');
     await card(v).locator('[data-act=resume]').click();
     assert(await p.locator('#paper').isChecked());
     assert.equal(await p.locator('.steps .flagged').count(),1);
@@ -63,7 +63,7 @@ module.exports=async function checkExams(browser,url,work){
    await p.locator('[data-mode=errors][data-id]').first().click();
    assert(await p.evaluate(()=>current.rows.every(row=>!questions.get(row.id).examVariant)));
   }
-  await p.reload();
+  await p.reload();await p.evaluate(()=>window.vectorReady);
   assert.deepEqual(await p.evaluate(()=>[state.runs.length,blocked,questions.size]),[6,false,1042]);
   assert.deepEqual(errors,[]);
   console.log('Шесть новых пробников без сети, сдача, оценка, сравнение и повторение проверены.');

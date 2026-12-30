@@ -1,0 +1,16 @@
+.sectionLinks,.controlGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px;margin:16px 0}
+.sectionLinks .action{border-radius:16px;padding:15px;min-width:0}
+.sectionLinks .action>.icon:first-child{width:24px;height:24px;flex-shrink:0}
+.sectionLinks .action small{font-weight:450}
+.sectionLinks .action:hover{border-color:var(--sea)}
+.backupHint{background:#fff3dc;border-radius:16px;padding:14px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:15px 0}
+.controlGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.controlCard{margin:0;display:flex;flex-direction:column;align-items:flex-start;gap:14px;min-width:0}
+.controlCard>.line:first-child{margin:0;width:100%}
+.controlCard label{width:100%}
+.timePill{display:inline-flex;align-items:center;gap:6px;border-radius:10px;font-size:14px;background:var(--wash);color:var(--sea);padding:6px 10px}
+.timePill .icon{width:16px;height:16px}
+.controlCard .primary{margin-top:auto}
+@media(min-width:881px){.controlCard:last-child{grid-column:span 2}}
+@media(max-width:880px){.controlGrid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.sectionLinks .action{padding:10px 14px}.sectionLinks .action small{margin-top:2px}.sectionLinks{gap:8px}}

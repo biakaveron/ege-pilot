@@ -1,0 +1,21 @@
+.xp .panel{min-width:0;scroll-margin-top:16px}
+.xp .panel>*+*,.xp details[open]>*+*{margin-top:14px}
+.xp .panel>.line:first-child{margin-bottom:0}
+.xp .panel:focus{outline:none}
+.xp .panel h2{font-size:clamp(20px,2.1vw,23px)}
+.xp .xp-text{white-space:pre-wrap;line-height:1.65;overflow-wrap:anywhere;max-width:78ch}
+.xp .xp-row{padding-top:16px;border-top:1px solid var(--line)}
+.xp .xp-row>*+*{margin-top:10px}
+.xp .xp-row select{width:auto;min-width:115px;margin:6px 0}
+.xp .xp-row h3{font-size:17px}
+.xp .box+.box,.xp .box .xp-text{margin-top:8px}
+.xp .buttons{gap:8px}
+.xp .buttons button{overflow-wrap:anywhere}
+.xp input[type=text]{max-width:22em}
+.xp .xp-ok{color:var(--sea)}
+.xp .xp-fix{color:#96401e}
+.xp details{border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+.xp summary{color:var(--sea);font-weight:600}
+.xp small,.xp [role=status]:not(:empty){display:block;margin-top:8px}
+.xp [role=status]{font-weight:600}
+@media(max-width:550px){.xp .buttons>button{flex:1 1 100%;justify-content:flex-start}.xp .panel{padding:16px}.xp .xp-row select{width:100%}}

@@ -1,0 +1,31 @@
+.skillCard,.skillIssue,.skillMore{border-top:1px solid var(--line);padding:15px 0}
+.skillTotals{display:grid;grid-template-columns:1.3fr 1fr 1.15fr}
+.skillTotals>div{min-width:0;padding:12px}
+@media(max-width:500px){
+ .skillTotals>div{font-size:12px;padding:10px 6px}
+ .skillTotals>div b{font-size:17px}
+}
+.skillCard summary,.skillEntry,.skillDetail{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.skillCard>summary:before{content:'›';font-size:23px;color:var(--sea)}
+.skillCard[open]>summary:before{transform:rotate(90deg)}
+.skillCard summary>span:first-child,.skillDetail>div:last-child{flex:1;min-width:0}
+.skillPct{font-size:19px;font-weight:650;color:var(--sea)}
+.skillEntry{border-bottom:1px solid var(--line);padding:8px 0}
+.skillEntry button{max-width:48%}
+.skillCard h3,.skillHelp,.skillCard>button,.skillMore summary{margin:12px 0}
+.skillDetail{align-items:flex-start;margin:12px 0;font-size:15px}
+.skillDetail>div:first-child{width:30%}
+.skillDetail button{min-height:32px;padding:4px 0}
+.skillDetail small{margin-bottom:4px}
+.skillIssue .line>b{flex:1 1 250px}
+.skillLesson{margin:16px 0;padding:16px;background:var(--wash);border-radius:14px}
+.skillLesson strong,.skillLesson b{display:block}
+.skillLesson strong{color:var(--sea);margin:4px 0}
+.skillLesson .articleBox,.skillCard .articleBox{background:white;margin:12px 0 0}
+.skillCard .articleBox summary{justify-content:flex-start}
+@media(max-width:600px){
+ .skillEntry,.skillDetail{display:block}
+ .skillDetail>div:first-child,.skillEntry button{width:auto;max-width:100%}
+ .skillEntry button{padding-left:0}
+ .skillCard summary{gap:8px}
+}

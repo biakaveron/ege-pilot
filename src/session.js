@@ -16,13 +16,13 @@ function expire(){
  if(page==='test'&&expired.includes(current)){
   page='review';filter='all';render();return true;
  }
- if(['home','practice','mistakes','exams','progress'].includes(page))render();
+ if(['home','practice','mistakes','exams','progress','controls','skills','calendar','parent'].includes(page))render();
  if(page==='weekly')render(true);
  return false;
 }
 function launch(kind,config){
  const sub=state.sub,r=makeSession(sub,kind,config);
- if(!r)return;
+ if(!r){alert('Нет подходящих заданий. Проверь выбранную тему или период.');return;}
  if(state.active[sub]&&!confirm('Уже есть незаконченная работа по этому предмету. Удалить её ответы и начать новую?'))return;
  expire();
  r.started=Date.now();state.active[sub]=r;save();openTest();
@@ -73,14 +73,14 @@ function feedback(q,row){
 }
 function test(){
  const r=current,i=r.index,row=r.rows[i],q=taskForRun(r,row);
- const instant=!['exam','diagnostic','timed'].includes(r.kind)&&q.type!=='manual';
+ const instant=!checkpoint(r)&&!['diagnostic','timed'].includes(r.kind)&&q.type!=='manual';
  return `<div class="line testBar ${r.limit?'sticky':''}"><div>${goBtn('home','← К обзору')}<h2 class="testTitle">${subjects[r.sub].name} · ${esc(r.title)}</h2></div>
  ${r.limit?`<div class="clockBox"><b id="timer">${duration(clockLeft(r))}</b><small role="status" id="clockNote"></small></div>`:'<small>Без таймера</small>'}</div>
  <div class="steps">${r.rows.map((v,j)=>btn('jump',j+1,(i===j?'here ': '')+(isAnswered(v)?'filled ':'')+(v.flagged?'flagged':''),`data-i="${j}" aria-label="Задание ${j+1}${v.flagged?', отмечено':''}"`)).join('')}</div>
- ${archiveNote(r)}${r.kind==='exam'?examControls(r,row):''}
- <section class="panel"><div class="line"><h2>Задание № ${q.n}</h2><small>${r.kind==='exam'?'':levels[q.level]+' · '}${i+1} из ${r.rows.length} · до ${q.max} б.</small></div>
- ${taskText(q,row.locked)}${row.locked?feedback(q,row):answerUI(q,row)}
- ${r.kind==='exam'?scratchpad(row):''}
+ ${archiveNote(r)}${checkpoint(r)?examControls(r,row):''}
+ <section class="panel"><div class="line"><h2>Задание № ${q.n}</h2><small>${checkpoint(r)?'':levels[q.level]+' · '}${i+1} из ${r.rows.length} · до ${q.max} б.</small></div>
+ ${r.kind==='remedy'?skillLesson(r,q):''}${taskText(q,row.locked)}${row.locked?feedback(q,row):answerUI(q,row)}
+ ${checkpoint(r)?scratchpad(row):''}
  ${row.locked?(row.guessed?'<small>Ответ наугад · вернёмся к этому навыку</small>':''):`<label class="paper guess"><input type="checkbox" id="guess" ${row.guessed?'checked':''}>Ответил наугад</label>`}
  <div class="buttons controls">${i?btn('jump','Назад','soft',`data-i="${i-1}"`):''}
  ${instant&&!row.locked?btn('check','Проверить','primary',isAnswered(row)?'':'disabled'):''}
@@ -137,7 +137,7 @@ function review(target){
  <p>Полностью верно — ${s.correct}. С потерей баллов — ${s.missed}. Самопроверка — ${s.self}. Наугад — ${r.rows.filter(row=>row.guessed).length}.</p>
  <small>Процент от проверенной части работы. Для сравнения с целью используй результат школьного пробника по шкале до 100.</small>
  ${advice?`<div class="nextStep">${advice}</div>`:''}</section>
- ${r.kind==='exam'?examReport(r):''}
+ ${checkpoint(r)?skillReview(r)+examReport(r):''}
  <div class="line heading"><h2>Разбор</h2>${goBtn('mistakes','Журнал ошибок')}</div>
  <div class="tabs">${[['all','Все'],['missed','Ошибки · '+s.missed],['pending','Оценить · '+s.pending]].map(([k,t])=>btn('filter',t,k===filter?'on':'',`data-filter="${k}"`)).join('')}</div>
  ${r.rows.map((row,i)=>filter==='all'||filter==='missed'&&isMiss(row)||filter==='pending'&&row.points==null?reviewItem(r,row,i,target?.includes(i)): '').join('')||empty('В этом списке больше нет заданий.')}`;
@@ -145,10 +145,11 @@ function review(target){
 let shownDay=dayIndex();
 function render(keep=false,target){
  shownDay=dayIndex();
- const sub=state.sub,st=statistics(sub),view={home,practice,exams,mistakes,progress,settings,lab};
+ const sub=state.sub,st=statistics(sub),view={home,practice,exams,mistakes,progress,settings,lab,controls:controlsPage,skills:skillsPage,expert:expertPage,calendar:calendarPage,parent:parentPage};
  const body=page==='test'?test():page==='review'?review(target):page==='weekly'?weekly():
- `<div class="line title"><h1>${page==='home'?'Мой план':nav[page]}</h1><span>${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</span></div>
- ${['home','settings'].includes(page)||labNow()?'':tabs()}${view[page](st)}`;
+ `<div class="line title"><h1>${page==='home'?'Мой план':sections[page]?.title||nav[page]}</h1><span>${new Date().toLocaleDateString('ru-RU',{weekday:'long',day:'numeric',month:'long'})}</span></div>
+ ${sections[page]?goBtn(sections[page].parent,'← '+nav[sections[page].parent]):''}
+ ${['home','settings','calendar','parent'].includes(page)||labNow()?'':tabs()}${view[page](st)}`;
  $('#app').innerHTML=`${menu()}<main>${body}</main>`;status();
  if(page==='lab'&&labView==='theory')labFilter();
  if(page==='test'&&current.limit)paintTimer(current);
@@ -173,12 +174,16 @@ function saveAnswer(el){
 }
 document.addEventListener('input',e=>{
  const el=e.target;
+ if(page==='expert')expertInput(el);
  if(page==='lab')labInput(el);
  if(page==='test')saveAnswer(el);
  if(page==='review'&&el.dataset.note!=null){current.rows[+el.dataset.note].note=el.value;save();}
 });
 document.addEventListener('change',async e=>{
  const el=e.target,d=el.dataset;
+ if(page==='expert')expertInput(el);
+ if(['parentFile','parentMonth','calendarDate'].includes(el.id)){await calendarInput(el);return;}
+ if(el.id==='backupInterval'){state.backups.interval=+el.value;save();return;}
  if(el.id==='compareA'||el.id==='compareB'){refreshComparison();return;}
  if(el.id==='packFile'&&el.files[0]){
   try{await addPack(el.files[0]);}catch(error){alert(error.message);}
@@ -188,14 +193,13 @@ document.addEventListener('change',async e=>{
   try{
    const next=validateSave(JSON.parse(await el.files[0].text()));
    if(confirm('Заменить текущие результаты и черновики данными из этой копии?')){
-    const data=JSON.stringify(next);
-    localStorage.setItem(key,data);lastStored=data;blocked=false;state=next;installPacks();current=null;page='settings';flash='Копия загружена';save();expire();render();
+    await progressStore.replace(next);current=null;page='settings';flash='Копия загружена';expire();captureAgenda();render();
    }
   }catch{alert('Не удалось загрузить копию. Проверь файл и свободное место в браузере.');}
   el.value='';return;
  }
  if(page!=='review')return;
- if(d.reason!=null){current.rows[+d.reason].reason=el.value;save();}
+ if(d.reason!=null){current.rows[+d.reason].reason=el.value;save();if(checkpoint(current))refreshSkillReasons(current);}
  if(d.mark==null&&d.invalid==null)return;
  const i=+(d.i??d.invalid),row=current.rows[i],q=taskForRun(current,row);
  row.marks??=q.criteria.map(()=>null);
@@ -223,7 +227,7 @@ document.addEventListener('submit',e=>{
  }else if(form.id==='goals'){
   state.goals={};for(const k of names)if(f.get(k))state.goals[k]=+f.get(k);flash='Цели сохранены';
  }else{state.mocks.unshift({sub:f.get('sub'),date:f.get('date'),score:+f.get('score')});flash='Результат добавлен';}
- save();if(warning)flash='Изменения только в этой вкладке';render(true);
+ captureAgenda(true);save();if(warning)flash='Изменения только в этой вкладке';render(true);
 });
 document.addEventListener('click',async e=>{
  const b=e.target.closest('button[data-act]');if(!b||expire())return;
@@ -237,6 +241,10 @@ document.addEventListener('click',async e=>{
  flash='';
  if(page==='test'){accrue();save();}
  if(labNow()){labTime();save();}
+ if(page==='expert'){expertTime();save();}
+ if(a==='skill'){handleSkill(d);return;}
+ if(a==='expert'){handleExpert(d);return;}
+ if(a==='calendar'){await calendarAction(d);return;}
  if(a==='go'){page=d.page;current=null;labView='tools';labSearch='';labNumber=0;render();}
  if(a==='sub'){state.sub=d.sub;levelFilter=0;labSearch='';labNumber=0;save();render(true);}
  if(a==='lab')labAction(d);
@@ -254,7 +262,7 @@ document.addEventListener('click',async e=>{
   else if(block.tasks.length)launch('daily',{minutes:block.minutes});
   else{page='practice';levelFilter=0;render();}
  }
- if(a==='start')launch(d.mode,{n:+d.n,topic:d.topic,variant:+d.variant,id:d.id,pack:d.pack,
+ if(a==='start')launch(d.mode,{n:+d.n,topic:d.mode==='themeControl'?$('#controlTopic').value:d.topic,variant:+d.variant,id:d.id,pack:d.pack,
   level:page==='practice'&&['number','topic'].includes(d.mode)?levelFilter:0});
  if(a==='resume'&&state.active[state.sub])openTest();
  if(a==='jump'){current.index=+d.i;save();render();}
@@ -278,13 +286,15 @@ document.addEventListener('click',async e=>{
   const i=filter==='pending'?current.rows.findIndex(row=>row.points==null):-1;
   render(true,[i]);if(i>=0)$(`[data-index="${i}"]`)?.scrollIntoView();
  }
- if(a==='delete'&&confirm('Удалить результат школьного пробника?')){state.mocks.splice(+d.i,1);save();render(true);}
+ if(a==='delete'&&confirm('Удалить результат школьного пробника?')){state.mocks.splice(+d.i,1);captureAgenda(true);save();render(true);}
  if(a==='import')$('#backup').click();
- if(a==='export'||a==='original'){
-  const data=a==='original'?damaged:JSON.stringify(state);
-  const link=document.createElement('a');link.download=(a==='original'?'vector-damaged-':'vector-')+today()+'.json';
+ if(a==='export'||a==='original'||a==='fragment'){
+  if(a==='export'){state.backups.last=Date.now();save();}
+  const data=a==='original'?damaged:a==='fragment'?progressStore.fragments[+d.i]:JSON.stringify(state);
+  const link=document.createElement('a');link.download=(a==='original'?'vector-damaged-':a==='fragment'?'vector-extra-'+d.i+'-':'vector-')+today()+'.json';
   link.href=URL.createObjectURL(new Blob([data],{type:'application/json'}));link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),10000);
+  if(a==='export')render(true);
  }
  if(a==='external'){
   const row=current.rows[+d.i];b.disabled=true;
@@ -293,17 +303,24 @@ document.addEventListener('click',async e=>{
  }
 });
 function updateTimer(){
+ if(!started)return;
  if(expire())return;
- if(['home','mistakes','weekly'].includes(page)&&shownDay!==dayIndex())render(true);
+ if(shownDay!==dayIndex()){
+  shownDay=dayIndex();captureAgenda();if(['home','mistakes','weekly','calendar','parent','controls','skills'].includes(page))render(true);
+ }
  if(page==='test'&&current.limit)paintTimer(current);
 }
-document.addEventListener('visibilitychange',()=>{accrue();labTime();if(page==='test'||labNow())save();updateTimer();});
-window.addEventListener('pagehide',()=>{if(page==='test'||labNow()){accrue();labTime();save();}});
+document.addEventListener('visibilitychange',()=>{if(!started)return;accrue();labTime();if(page==='expert')expertTime();if(page==='test'||labNow()||page==='expert')save();updateTimer();});
+window.addEventListener('pagehide',()=>{if(!started)return;if(page==='test'||labNow()||page==='expert'){accrue();labTime();if(page==='expert')expertTime();save();}progressStore.checkpointExit();});
 window.addEventListener('pageshow',updateTimer);
 window.addEventListener('storage',e=>{
- if((e.key===key||e.key===null)&&e.newValue!==lastStored)save();
+ if(started&&!progressStore.active&&(e.key===key||e.key===null)&&e.newValue!==lastStored)save();
 });
-loadBank();restore();expire();render();setInterval(updateTimer,1000);
+let started=false;
+loadBank();
+window.vectorReady=progressStore.start().then(()=>{
+ started=true;expire();if(!blocked)captureAgenda();render();setInterval(updateTimer,1000);
+});
 if(location.protocol!=='file:'){
  if('serviceWorker' in navigator){
   navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{ready=true;status();}).catch(()=>{offlineText='Офлайн-копия недоступна';status();});

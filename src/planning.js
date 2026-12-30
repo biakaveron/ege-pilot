@@ -77,7 +77,7 @@ function scoreTrend(sub){
  return {samples,last:points[0],change:points.length>1?points[0]-points[1]:null,
   low:points.length>=3?Math.min(...points):null,high:points.length>=3?Math.max(...points):null};
 }
-function dayTasks(sub,st,budget){
+function dayTasks(sub,st,budget,day=dayIndex()){
  const selected=[],used=new Set();
  const pick=q=>{
   if(!q||used.has(q.n)||selected.length>=20)return;
@@ -85,7 +85,7 @@ function dayTasks(sub,st,budget){
   if(time>budget)return;
   used.add(q.n);selected.push(q);budget-=time;
  };
- for(const t of st.repeats.filter(t=>t.due<=dayIndex()))pick(nextReview(t,st));
+ for(const t of st.repeats.filter(t=>t.due<=day))pick(nextReview(t,st));
  for(const g of st.weak){
   const t=st.repeats.find(t=>t.n===g.key);
   if(t&&!t.immediate)pick(nextReview(t,st));
@@ -93,8 +93,8 @@ function dayTasks(sub,st,budget){
  const goal=state.goals[sub]||75;
  const prefer=goal>=85?3:goal>=65?2:1;
  const order=q=>[st.latest.has(q.id)?1:0,st.numbers.find(g=>g.key===q.n)?.n||0,
-  Math.abs(q.level-prefer),(q.n+dayIndex())%subjects[sub].count,q.variant];
- const list=training(sub).filter(q=>!st.repeats.some(t=>t.n===q.n&&t.due>dayIndex()&&t.immediate))
+  Math.abs(q.level-prefer),(q.n+day)%subjects[sub].count,q.variant];
+ const list=training(sub).filter(q=>!st.repeats.some(t=>t.n===q.n&&t.due>day&&t.immediate))
   .map(q=>({q,rank:order(q)})).sort((a,b)=>{
    for(let i=0;i<a.rank.length;i++)if(a.rank[i]!==b.rank[i])return a.rank[i]-b.rank[i];
    return 0;
@@ -103,6 +103,7 @@ function dayTasks(sub,st,budget){
  return selected;
 }
 function dailyPlan(){
+ if(typeof calendarPlan==='function')return calendarPlan(dayIndex());
  const p=state.schedule,day=dayIndex(),weekday=new Date(day*86400000).getUTCDay();
  if(!p.days.includes(weekday))return {rest:true,blocks:[],minutes:p.minutes};
  const blocks=[];

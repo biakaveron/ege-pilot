@@ -1,0 +1,32 @@
+.calGoals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.calGoals>div,.calSchool{padding:16px;background:var(--wash);border-radius:14px}
+.calGoals .symbol{margin-right:8px;vertical-align:middle}
+.calGoals strong{display:block;font-size:23px;margin:6px 0;color:var(--sea)}
+.calGoals progress,.calSkill progress{height:6px;margin:8px 0 0}
+.calDay{background:white;border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:12px}
+.calNow{border:2px solid var(--sea)}
+.calDay>.line,.calParent details{margin-bottom:14px}
+.calActual{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.calActual button{padding-left:0}
+.calDay details,.calParent h2,.calParent h3{margin-top:12px}
+.calDay summary,.calParent summary{color:var(--sea)}
+.calDay ul,.calParent ul{padding-left:20px}
+.calNav label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.calNav input{margin:8px 0;width:auto}
+.calCompare>div{display:grid;grid-template-columns:1.75fr 1fr 1fr;gap:6px;padding:10px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+.calCompare>div:first-child{font-weight:600;color:var(--sea)}
+.calCompare span+span{text-align:right}
+.calRibbon{display:flex;gap:4px;flex-wrap:wrap;margin:15px 0}
+.calRibbon span{min-width:24px;padding:6px 2px;background:#e4ebe6;text-align:center;border-radius:6px;font-size:14px;flex:1}
+.calRibbon .studied{color:#fff;background:var(--sea);font-weight:bold}
+.calSkill{padding:8px 0}
+#parentStatus{margin:10px 0}
+@media(max-width:740px){
+ .calGoals{grid-template-columns:1fr}
+ .calGoals strong{font-size:20px}
+ .calDay{padding:14px}
+ .calNav button,.calCompare{font-size:14px}
+ .calNav button{padding:10px}
+ .calCompare>div{grid-template-columns:minmax(0,1fr) auto auto}
+ .calCompare span+span{min-width:62px}
+}

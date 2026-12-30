@@ -1,6 +1,7 @@
 """Сборка сайта, переносимого HTML и архива для статического хостинга."""
 from pathlib import Path
 import hashlib
+import subprocess
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from PIL import Image, ImageDraw
 
@@ -11,13 +12,14 @@ docs.mkdir(exist_ok=True)
 def read(name):
     return (src / name).read_text(encoding='utf-8')
 
-scripts = ['core', 'archive-16', 'math', 'russian', 'social', 'math-extra', 'russian-extra', 'social-extra',
-           'exam-social', 'exam-russian', 'exam-math',
-           'planning', 'packs', 'ui', 'dashboard', 'lab', 'lab-social', 'lab-russian', 'lab-math',
-           'exam', 'weekly', 'session']
-js = '\n;\n'.join(read(name + '.js') for name in scripts)
+bank = subprocess.check_output(['node', str(root / 'scripts/bank.cjs')]).decode('utf-8')
+scripts = ['core', 'archive-16', 'bank', 'planning', 'packs', 'ui', 'dashboard',
+           'lab', 'lab-social', 'lab-russian', 'lab-math', 'exam', 'weekly',
+           'controls', 'skills', 'expert', 'calendar', 'storage', 'session']
+js = '\n;\n'.join(bank if name == 'bank' else read(name + '.js') for name in scripts)
+subprocess.run(['node', '--check', '-'], input=js.encode(), check=True)
 html = read('index.html')
-css = '\n'.join(read(name+'.css') for name in ['style','dashboard','study'])
+css = '\n'.join(read(name+'.css') for name in ['style','dashboard','study','controls','skills','expert','calendar'])
 files = {'index.html':html, 'style.css':css, 'app.js':js, 'manifest.webmanifest':read('manifest.webmanifest')}
 for name, data in files.items():
     (docs / name).write_bytes(data.encode())

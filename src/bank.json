@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "subjects": {
+    "social": ["social", "social-extra", "exam-social"],
+    "russian": ["russian", "russian-extra", "exam-russian"],
+    "math": ["math", "math-extra", "exam-math"]
+  }
+}
