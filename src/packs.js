@@ -11,6 +11,7 @@ function readPacks(packs,savedCount=0){
  // Исходный ответ оставляем в архиве, в новые тренировки его не выдаём.
  const newExams=new Map();
  if(packs.length)for(const item of builtins.values()){
+  if(item.fipi)continue;
   if(item.examVariant>2)newExams.set(signature(item),item.examVariant);
   else seen.add(signature(item));
  }
@@ -68,7 +69,7 @@ function installPacks(){
  questions.clear();
  for(const [id,q] of builtins)questions.set(id,q);
  for(const [id,q] of extra)questions.set(id,q);
- for(const sub of Object.keys(subjects))catalog[sub]=[...questions.values()].filter(q=>q.sub===sub);
+ for(const sub of Object.keys(subjects))catalog[sub]=[...questions.values()].filter(q=>q.sub===sub&&!q.fipi);
 }
 async function addPack(file){
  if(blocked)throw Error('Сначала устрани ошибку сохранения.');

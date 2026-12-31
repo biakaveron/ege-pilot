@@ -1,0 +1,165 @@
+{
+  "ma2023": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2023/Mat_1_ege2023.zip",
+    "sha": "1c5186717e9028ddbd239564f0241f71ae14b076fdcf1310b070d30659cc5fa9",
+    "size": 276577,
+    "pages": 3,
+    "sub": "math",
+    "year": 2023,
+    "starts": [1, 4, 12],
+    "targets": [-29, -47, -69, 11, 27, 36, 46, -11, -35, -44, -77, 25, 39, 56, 68, -13, -32, -45]
+  },
+  "ru2023": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2023/Rus_1_ege2023.zip",
+    "sha": "889ec06759f0fb49a804220934768b15765b190c3a70cfa9daa320431a685052",
+    "size": 396292,
+    "pages": 9,
+    "sub": "russian",
+    "year": 2023,
+    "starts": [0, 1, 5, 9, 14, 18, 0, 22, 27],
+    "targets": [14, 32, -14, -63, 11, 51, 67, -14, 15, 38, 63, -14, -42, 14, 53, -14, -47, 15, 46, -14, -33, 11, 51, 73, 81, -35, 19],
+    "texts": [[1, -29], [7, 12]]
+  },
+  "ob2023": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2023/Ob_1_ege2023.zip",
+    "sha": "27245eecd4d25c174dcc3e4b2d97db0e712077f806034763bbcb54ebfc125454",
+    "size": 402889,
+    "pages": 7,
+    "sub": "social",
+    "year": 2023,
+    "starts": [1, 3, 7, 10, 14, 17, 21],
+    "targets": [-28, -51, 13, 49, -11, -37, 13, 42, -13, 13, 44, -13, -43, 13, 43, -13, -40, -51, -68, -83, 12, 42, 70, -25, -43],
+    "texts": [[6, 35]]
+  },
+  "ma2024": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2024/Mat_1_ege2024.zip",
+    "sha": "9ef015c1e9fd3e7a10b88b7b992281391cbb59c65f122cc572aae659a86ef61d",
+    "size": 288785,
+    "pages": 3,
+    "sub": "math",
+    "year": 2024,
+    "starts": [1, 4, 13],
+    "targets": [-30, -51, -78, 13, 28, 42, 53, 63, -13, -31, -45, -73, 25, 38, 57, 66, -13, -31, -46]
+  },
+  "ru2024": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2024/Rus_1_ege2024.zip",
+    "sha": "c1d05c13c9844b21185e392a883701a525d193d24670b596d41b711c838d0672",
+    "size": 406838,
+    "pages": 8,
+    "sub": "russian",
+    "year": 2024,
+    "starts": [0, 1, 5, 9, 15, 22, 23, 27],
+    "targets": [13, 31, -13, -63, 13, 43, 58, -13, 13, 38, 62, -13, -34, -62, 13, 28, 52, 69, -13, -30, -47, -51, 13, 46, 62, -38, 19],
+    "texts": [[1, -29], [6, 13]]
+  },
+  "ob2024": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2024/Ob_1_ege2024.zip",
+    "sha": "1999783a221f387400d817451c6374430d86c0a7fb0b01fe4320e343fa623004",
+    "size": 393394,
+    "pages": 7,
+    "sub": "social",
+    "year": 2024,
+    "starts": [1, 3, 7, 10, 14, 17, 21],
+    "targets": [-28, -49, 13, 56, -13, -44, 13, 43, -13, 13, 44, -13, -42, 13, 50, -13, -19, -31, -49, -66, 11, 39, 71, -27, -47],
+    "texts": [[6, 35]]
+  },
+  "ma2025": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2025/Mat_1_ege2025.zip",
+    "sha": "1ec32c04aef27d5fe4420262f394a6765d896f03573057feeecdbc6b917b3f00",
+    "size": 286841,
+    "pages": 3,
+    "sub": "math",
+    "year": 2025,
+    "starts": [1, 4, 13],
+    "targets": [-32, -53, -68, 11, 26, 41, 51, 62, -11, -34, -45, -77, 26, 40, 55, 64, -14, -24, -36]
+  },
+  "ru2025": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2025/Rus_1_ege2025.zip",
+    "sha": "75c63a2b39854ad354a6cf9033d4497f9c7d1ed7986a4505fc4ba1afa53e95f7",
+    "size": 339233,
+    "pages": 8,
+    "sub": "russian",
+    "year": 2025,
+    "starts": [1, 2, 6, 9, 14, 20, 23, 24],
+    "targets": [-78, 13, 44, -13, -37, 13, 34, -13, 13, 37, 61, -13, -39, 13, 43, 60, -13, -33, -54, 13, 33, -13, -69, 13, 41, 55, -19],
+    "texts": [[1, -29], [7, 13]]
+  },
+  "ob2025": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2025/Ob_1_ege2025.zip",
+    "sha": "f6ad4cd2f6025ac2e31d24e3bee770fba645345183abe39215e733c3d00d0f34",
+    "size": 391575,
+    "pages": 7,
+    "sub": "social",
+    "year": 2025,
+    "starts": [1, 3, 7, 10, 14, 17, 21],
+    "targets": [-28, -54, 13, 54, -13, -44, 13, 43, -13, 13, 57, -13, -41, 11, 43, -12, -26, -42, -58, -74, 13, 41, 70, -27, -48],
+    "texts": [[6, 35]]
+  },
+  "ma2026": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2026/Mat_1_ege2026.zip",
+    "sha": "34945a3a1592492a39e5d36bb3eed0da413de98a3019660192821ff8067bcbca",
+    "size": 246117,
+    "pages": 4,
+    "sub": "math",
+    "year": 2026,
+    "starts": [1, 3, 9, 13],
+    "targets": [-32, -53, 13, 37, 58, -13, -26, -40, 13, 42, -13, -48, 25, 36, 52, 61, -13, -33, -49]
+  },
+  "ru2026": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2026/Rus_1_ege2026.zip",
+    "sha": "20f3033d7c4dc061599619f2e6793e5f736e389a2d54d9a462037e9082964349",
+    "size": 352815,
+    "pages": 8,
+    "sub": "russian",
+    "year": 2026,
+    "starts": [1, 2, 6, 9, 14, 20, 23, 27],
+    "targets": [-80, 13, 46, -13, -37, 13, 34, -13, 13, 38, 62, -13, -39, 13, 48, 64, -13, -33, -54, 13, 33, -13, -13, -45, -66, -74, 19],
+    "texts": [[1, -29], [6, -69]]
+  },
+  "ob2026": {
+    "url": "https://doc.fipi.ru/ege/otkrytyy-bank-zadaniy-ege/otkrytyye-varianty-kim-ege/2026/Ob_1_ege2026.zip",
+    "sha": "d7782d390b3a8796ef9fe7f97dfa357e0b237a9683b9f25b8d2138245fb9b915",
+    "size": 402017,
+    "pages": 7,
+    "sub": "social",
+    "year": 2026,
+    "starts": [1, 3, 7, 10, 14, 17, 21],
+    "targets": [-30, -58, 13, 57, -13, -50, 13, 48, -13, 13, 50, -13, -41, 13, 52, -13, -22, -37, -57, -76, 13, 51, -13, -44, -61],
+    "texts": [[6, 35]]
+  },
+  "ma2027": {
+    "url": "https://doc.fipi.ru/ege/demoversii-specifikacii-kodifikatory/2027/ma_11_2027.zip",
+    "sha": "e08ff193109ae29b7acc010c654716c8b15411a5387bbb2822ae961c62918e9c",
+    "size": 916319,
+    "pages": 18,
+    "sub": "math",
+    "year": 2027,
+    "starts": [0, 1, 2, 5, 8, 10, 12, 16],
+    "solutions": [9, 10, 12, 13, 14, 15, 17],
+    "targets": [-29, 11, 68, -52, 11, -12, -40, 10, -10, 11, 57, 11, -25, -49, -78, 11, 67, -11, -38]
+  },
+  "ru2027": {
+    "url": "https://doc.fipi.ru/ege/demoversii-specifikacii-kodifikatory/2027/ru_11_2027.zip",
+    "sha": "f78fa92a5c94991ba22a6d4edfa59d61f64663282c1ba7c5e95b511d4c422980",
+    "size": 887836,
+    "pages": 15,
+    "sub": "russian",
+    "year": 2027,
+    "starts": [0, 0, 1, 6, 9, 14, 16, 22, 23, 24, 27],
+    "solutions": [12],
+    "targets": [12, 26, 56, -12, -37, 12, 56, -12, 11, 33, 54, 75, -11, 12, -49, 12, 38, 54, 71, -12, -29, -11, -48, 12, -12, -25, 18],
+    "texts": [[2, -27], [9, 11]]
+  },
+  "ob2027": {
+    "url": "https://doc.fipi.ru/ege/demoversii-specifikacii-kodifikatory/2027/ob_11_2027.zip",
+    "sha": "6d3ca018414b864b4261c15d4afa8efcede238fa37c0d63c9e2683c5106090ac",
+    "size": 1075966,
+    "pages": 17,
+    "sub": "social",
+    "year": 2027,
+    "starts": [0, 1, 3, 7, 10, 14, 17, 21],
+    "solutions": [10, 10, 11, 12, 13, 13, 14, 15, 16],
+    "targets": [-30, -55, 12, 65, -12, -46, 12, 48, -12, 10, 42, -10, -44, 12, 50, -12, -25, -39, -57, -77, 12, 48, -12, -46, -64],
+    "texts": [[7, 33]]
+  }
+}

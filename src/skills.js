@@ -388,7 +388,7 @@ function skillCard(g){
  '<p class="quiet">В тренировочном банке нет упражнения на этот навык. Начни с теории.</p>'}
  ${skillTheory(g.example)}
  ${practiced?`<h3>История навыка</h3>${g.items.map(({r,row,q,i})=>`<div class="skillEntry">
- <span>${esc(showDate(r.finished))} · № ${q.n} · ${row.points} из ${q.max} б.${row.guessed?' · наугад':''}
+ <span>${esc(showDate(r.finished))} · № ${paperNumber(q)} · ${row.points} из ${q.max} б.${row.guessed?' · наугад':''}
  <small>${duration(row.seconds)} · ${levels[q.level]}${row.reason&&row.points<q.max?' · '+esc(row.reason):''}</small></span>
  ${runBtn(r,esc(r.title),'link',`data-row="${i}"`)}</div>`).join('')}`:''}
  </details>`;
@@ -447,7 +447,7 @@ function skillReview(r){
  const entry=({g,q,exact},index)=>`<div class="skillIssue">
  <div class="line"><b>${index+1}. ${esc(g.label)}</b><span class="tag ${g.loss?'bad':'wait'}">${g.loss?'Потеря · '+g.loss+' б.':'Наугад · без потерь'}</span></div>
  ${g.problem.map(({q:t,row,i})=>`<div class="skillDetail">
- <div>${btn('inspect','№ '+t.n+' · '+row.points+' из '+t.max+' б.','link',`data-i="${i}"`)}
+ <div>${btn('inspect','№ '+paperNumber(t)+' · '+row.points+' из '+t.max+' б.','link',`data-i="${i}"`)}
  <small>${duration(row.seconds)} · ${levels[t.level]} уровень${row.guessed?' · наугад':''}${!isAnswered(row)?' · пропуск':''}</small></div>
  <div id="skillReason${i}">${skillReason(t,row)}</div></div>`).join('')}
  <small>${!q?'Нет свободного упражнения по номеру':exact?'Тренировка того же навыка · № '+q.n:

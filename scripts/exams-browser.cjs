@@ -64,7 +64,7 @@ module.exports=async function checkExams(browser,url,work){
    assert(await p.evaluate(()=>current.rows.every(row=>!questions.get(row.id).examVariant)));
   }
   await p.reload();await p.evaluate(()=>window.vectorReady);
-  assert.deepEqual(await p.evaluate(()=>[state.runs.length,blocked,questions.size]),[6,false,1042]);
+  assert.deepEqual(await p.evaluate(()=>[state.runs.length,blocked,questions.size]),[6,false,1396]);
   assert.deepEqual(errors,[]);
   console.log('Шесть новых пробников без сети, сдача, оценка, сравнение и повторение проверены.');
  }finally{await context.close();}

@@ -1,7 +1,7 @@
 const prefix='vector-ege:'+self.registration.scope+':';
 const version=prefix+'__VERSION__';
 const local=path=>new URL(path,self.registration.scope).href;
-const assets=['index.html','app.js','style.css','manifest.webmanifest','icon-192.png','icon-512.png'].map(local);
+const assets=['index.html','app.js','style.css','manifest.webmanifest','icon-192.png','icon-512.png','pdf.min.js','pdf.worker.min.js','pdf-license.txt'].map(local);
 self.addEventListener('install',event=>{
  event.waitUntil((async()=>{
   const cache=await caches.open(version);

@@ -485,3 +485,31 @@ fieldset[disabled] button:disabled{opacity:1;cursor:default}
  .calCompare>div{grid-template-columns:minmax(0,1fr) auto auto}
  .calCompare span+span{min-width:62px}
 }
+
+.paperTabs{margin-top:16px}
+.fipiGrid{margin:22px 0}
+.fipiCard{border:1px solid var(--line);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.fipiCard>.buttons{margin-top:auto}
+.fipiGrid>.fipiCard:only-child{grid-column:1/-1;background:linear-gradient(115deg,#edf6ee,#fff)}
+.paperHint a,.paperFiles a{color:var(--sea);font-weight:600;text-underline-offset:4px;padding-block:10px}
+.paperFiles,.pdfBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.paperFiles{justify-content:space-between;margin-bottom:10px}
+.paperFiles strong{color:var(--sea)}
+.pdfBar{margin:8px 0}
+.pdfBar span{min-width:55px;text-align:center;font-variant-numeric:tabular-nums}
+.pdfBar .soft{font-size:23px;min-width:44px;padding:4px 10px}
+.pageScroll{max-height:52vh;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:8px;margin-bottom:14px}
+.pageScroll canvas{display:block;max-width:none}
+.pageScroll small{padding:10px}
+.paperDialog{width:98vw;height:97dvh;max-width:1800px;max-height:99dvh;border:0;border-radius:16px;color:var(--ink);padding:12px}
+.paperDialog::backdrop{background:#112e31bf}
+.paperDialog form{float:right}
+.paperDialog .pageScroll{max-height:calc(97dvh - 100px);clear:both}
+.paperHint{margin-bottom:16px}
+@media(max-width:700px){
+ .tabs.paperTabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .tabs.paperTabs button{font-size:12px;hyphens:auto}
+ .fipiCard{padding:14px}
+ .pdfBar .link{padding:6px}
+ .paperDialog .pageScroll{max-height:calc(97dvh - 145px)}
+}

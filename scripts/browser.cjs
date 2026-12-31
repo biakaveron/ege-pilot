@@ -81,7 +81,7 @@ async function checkUpdate(browser,base,work) {
     await p.locator('#packFile').setInputFiles({name:'extra.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(sample))});
     await p.locator('[data-mode=pack]').waitFor();
     await p.reload();
-    assert.deepEqual(await p.evaluate(()=>[builtins.size,questions.size-builtins.size]),[1042,sample.tasks.length]);
+    assert.deepEqual(await p.evaluate(()=>[builtins.size,questions.size-builtins.size]),[1396,sample.tasks.length]);
     for (const target of ['settings','progress','mistakes','practice','exams','home']){
       await go(p,target);
       assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Горизонтальная прокрутка '+target);
@@ -105,6 +105,11 @@ async function main() {
       try { browser = await chromium.launch({ channel, headless: true }); break; } catch (e) { failures.push(`${channel}: ${e.message}`); }
     }
     if (!browser) throw Error(`Не найден Chromium через msedge/chrome: ${failures.join('; ')}`);
+    if(process.argv.includes('--fipi')){
+      assert(process.env.FIPI_FIXTURES,'Укажите папку FIPI_FIXTURES');
+      await require('./fipi-browser.cjs')(browser,base,process.env.FIPI_FIXTURES);
+      return;
+    }
     context = await browser.newContext({ viewport: { width: 360, height: 900 } });
     failures.length=0;
     const page = await context.newPage();
@@ -223,6 +228,7 @@ async function main() {
       else assert.equal(body,'broken');
     }
     assert.equal(await page.evaluate(async()=>(await progressStore.read()).raw),'broken');
+    if(process.env.FIPI_FIXTURES)await require('./fipi-browser.cjs')(browser,base,process.env.FIPI_FIXTURES);
     await checkUpdate(browser,base,work);
     await require('./study-browser.cjs')(browser,base,work);
     await require('./revision-browser.cjs')(browser,base,work);

@@ -2,7 +2,7 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http'),assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process'),{chromium}=require('playwright');
 const files=fs.readdirSync('docs').filter(f=>!f.startsWith('.'));
-const previous=new Map(files.map(f=>[f,execFileSync('git',['show','e355447:docs/'+f],{maxBuffer:5000000})]));
+const previous=new Map(files.filter(f=>!f.startsWith('pdf')).map(f=>[f,execFileSync('git',['show','e355447:docs/'+f],{maxBuffer:5000000})]));
 const current=new Map(files.map(f=>[f,fs.readFileSync('docs/'+f)]));
 let source=previous;
 const server=http.createServer((req,res)=>{
@@ -10,7 +10,7 @@ const server=http.createServer((req,res)=>{
  if(!url.pathname.startsWith('/exam-guide/'))return res.writeHead(404).end();
  const f=url.pathname.slice('/exam-guide/'.length)||'index.html';
  if(!source.has(f))return res.writeHead(404).end();
- const type={'.html':'text/html; charset=utf-8','.webmanifest':'application/manifest+json','.css':'text/css','.js':'application/javascript','.png':'image/png'};
+ const type={'.txt':'text/plain; charset=utf-8','.html':'text/html; charset=utf-8','.webmanifest':'application/manifest+json','.css':'text/css','.js':'application/javascript','.png':'image/png'};
  res.writeHead(200,{'Content-Type':type[path.extname(f)],'Cache-Control':'no-store'});res.end(source.get(f));
 });
 async function main(){
@@ -52,7 +52,7 @@ async function main(){
   await updated.evaluate(async()=>{await window.vectorReady;await progressStore.flush();});
   assert.deepEqual(await updated.evaluate(async()=>[JSON.parse(localStorage.getItem(key)).version,JSON.parse((await progressStore.read()).raw).version]),[1,2]);
   console.log('Reopen',await updated.evaluate(async()=>[typeof questions,questions.size,window.BANK.math.length,await caches.keys(),(await navigator.serviceWorker.getRegistration())?.active?.state,(await navigator.serviceWorker.getRegistration())?.waiting?.state]));
-  await updated.waitForFunction(()=>questions.size===1042&&typeof window.LABS==='object'&&!!window.LABS.social,{},{timeout:8000});
+  await updated.waitForFunction(()=>questions.size===1396&&typeof window.LABS==='object'&&!!window.LABS.social,{},{timeout:8000});
   assert.deepEqual(await updated.evaluate(()=>state.runs),before.data);
   assert.equal(await updated.evaluate(()=>state.active.russian.id),before.id);
   assert.equal(await updated.evaluate(()=>state.goals.math),86);
@@ -65,14 +65,14 @@ async function main(){
   assert.deepEqual(await updated.evaluate(()=>[state.goals.math,JSON.parse(progressStore.fragments[0]).goals.math,blocked]),[86,95,false]);
   assert.deepEqual(await updated.evaluate(()=>[examNumber(state.runs[0]),examNumber(state.active.russian),...state.active.math.rows.map(row=>questions.get(row.id).examVariant||0)]),[3,4,0,0]);
   assert.equal(await updated.evaluate(()=>state.active.math.rows[1].value),'Черновик 4');
-  assert.equal(await updated.evaluate(()=>makeSession('math','exam',{variant:3}).edition),'1.17');
+  assert.equal(await updated.evaluate(()=>makeSession('math','exam',{variant:3}).edition),'1.18');
   await c.setOffline(true);
   await updated.reload();await updated.evaluate(()=>window.vectorReady);
   await updated.locator('[data-act=resume]').first().click();
   assert.equal(await updated.locator('.prompt').textContent(),before.prompt);
   assert.equal(await updated.locator('#answer').inputValue(),'черновик');
-  assert.equal(await updated.evaluate(()=>questions.size),1042);
-  console.log('Обновление 1.11 → 1.17, офлайн, история и черновик сохранены',server.address().port);
+  assert.equal(await updated.evaluate(()=>questions.size),1396);
+  console.log('Обновление 1.11 → 1.18, офлайн, история и черновик сохранены',server.address().port);
  }finally{
   await browser?.close();
   server.closeAllConnections();

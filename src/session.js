@@ -31,6 +31,7 @@ function openTest(){
  current=state.active[state.sub];page='test';tickAt=Date.now();render();
 }
 function taskText(q,showAll=false){
+ if(q.fipi)return paperHint(q,showAll);
  const figure=q.figure&&builtins.get(q.id)===q?`<button type="button" class="taskFigure" data-act="zoom" aria-haspopup="dialog">${q.figure}<span>Увеличить рисунок ↗</span></button>`:'';
  const options=q.options&&(showAll||q.type!=='set')?`<ol>${q.options.map(t=>`<li>${esc(t)}</li>`).join('')}</ol>`:'';
  const long=q.passage?.length>900;
@@ -58,7 +59,7 @@ function correction(q,row){
 function answerUI(q,row){
  if(q.type==='manual')return `<label>Свой ответ<textarea id="answer" rows="7" placeholder="Запиши решение или выполни задание на бумаге">${esc(row.value)}</textarea></label>
  ${q.sub==='russian'?`<small id="words">Примерно слов — ${countWords(row.value)}. Проверь объём самостоятельно.</small>`:''}
- <label class="paper"><input type="checkbox" id="paper" ${row.paper?'checked':''}> Решил на бумаге</label><small>После сдачи сравни решение с образцом и оцени его по критериям.</small>`;
+ <label class="paper"><input type="checkbox" id="paper" ${row.paper?'checked':''}> Решил на бумаге</label><small>После сдачи оцени решение по критериям.</small>`;
  if(q.type==='set'&&q.options)return `<div class="answers">${q.options.map((t,i)=>{
  const active=row.value.includes(String(i+1));
  return `<label><input type="checkbox" name="choice" value="${i+1}" ${active?'checked':''}><strong>${i+1}</strong>${esc(t)}</label>`;
@@ -78,7 +79,7 @@ function test(){
  ${r.limit?`<div class="clockBox"><b id="timer">${duration(clockLeft(r))}</b><small role="status" id="clockNote"></small></div>`:'<small>Без таймера</small>'}</div>
  <div class="steps">${r.rows.map((v,j)=>btn('jump',j+1,(i===j?'here ': '')+(isAnswered(v)?'filled ':'')+(v.flagged?'flagged':''),`data-i="${j}" aria-label="Задание ${j+1}${v.flagged?', отмечено':''}"`)).join('')}</div>
  ${archiveNote(r)}${checkpoint(r)?examControls(r,row):''}
- <section class="panel"><div class="line"><h2>Задание № ${q.n}</h2><small>${checkpoint(r)?'':levels[q.level]+' · '}${i+1} из ${r.rows.length} · до ${q.max} б.</small></div>
+ <section class="panel"><div class="line"><h2>Задание № ${paperNumber(q)}</h2><small>${checkpoint(r)?'':levels[q.level]+' · '}${i+1} из ${r.rows.length} · до ${q.max} б.</small></div>
  ${r.kind==='remedy'?skillLesson(r,q):''}${taskText(q,row.locked)}${row.locked?feedback(q,row):answerUI(q,row)}
  ${checkpoint(r)?scratchpad(row):''}
  ${row.locked?(row.guessed?'<small>Ответ наугад · вернёмся к этому навыку</small>':''):`<label class="paper guess"><input type="checkbox" id="guess" ${row.guessed?'checked':''}>Ответил наугад</label>`}
@@ -88,28 +89,29 @@ function test(){
  <div class="line"><small>${r.limit?'Таймер идёт и после выхода.':'Можно выйти и продолжить позже.'}</small>${i<r.rows.length-1?btn('finish','Завершить досрочно','link'):''}</div>`;
 }
 function marksUI(q,row,i){
- const ru=q.sub==='russian';
+ const ru=q.sub==='russian',oldRu=ru&&q.fipi&&q.examVariant<2026;
  return `<div class="criteria"><h3>Самопроверка</h3>
- ${ru?`<p>Примерно слов в поле ответа — ${countWords(row.value)}. Подсчитай собственные слова по правилам экзамена, включая написанное на бумаге. Если К1 равен нулю, К2 и К3 тоже дают ноль.</p>
+ ${oldRu?`<p>Проверь требования к объёму по демоверсии ${q.examVariant} года. ${q.examVariant<2025?'При нуле за К1 обнуляются К2–К4. При нуле за К3 обнуляется К4.':'При нуле за К1 обнуляются К2 и К3.'} В поле ответа примерно ${countWords(row.value)} слов.</p><label class="paper"><input type="checkbox" data-invalid="${i}" ${row.invalid?'checked':''}>Работа целиком оценивается в 0 баллов по правилам этого года</label>`:ru?`<p>Примерно слов в поле ответа — ${countWords(row.value)}. Подсчитай собственные слова по правилам экзамена, включая написанное на бумаге. Если К1 равен нулю, К2 и К3 тоже дают ноль.</p>
  <p>При подсчёте слов исключи полностью переписанные из задания сведения об авторе и формулировку проблемы. Для К3 нужен пример из жизни, чтения или истории и культуры. Проверь его смысл, факты и соблюдение этических норм. Примеры из игр, комиксов, манги, аниме и фанфиков не засчитываются.</p>
  <label class="paper"><input type="checkbox" data-invalid="${i}" ${row.invalid?'checked':''}>Менее 150 слов, нет опоры на исходный текст или вся работа сводится к переписыванию либо пересказу без комментария. За всё сочинение 0 баллов.</label>`:''}
- ${q.sub==='math'&&q.n===16?'<p>Без обоснованной математической модели за один числовой ответ балл не начисляется.</p>':''}
- ${q.sub==='math'&&q.n===19?'<p>За пункт «в» можно получить 0 или 2 балла. Нужно полное обоснование.</p>':''}
+ ${q.sub==='math'&&q.n===16&&(!q.fipi||q.examVariant===2027)?'<p>Без обоснованной математической модели за один числовой ответ балл не начисляется.</p>':''}
+ ${q.sub==='math'&&q.n===19&&!q.fipi?'<p>За пункт «в» можно получить 0 или 2 балла. Нужно полное обоснование.</p>':''}
+ ${q.fipi==='ru2023'?'<p>За К6 можно получить 2 балла только при 2 баллах за К10. Если снизишь К10, проверь оценку К6.</p>':''}
  ${q.criteria.map(([title,max],j)=>{
  const disabled=row.invalid||excludedCriterion(q,row.marks,j);
  return `<label class="criterion"><span>${esc(title)}</span><select data-mark="${j}" data-i="${i}" ${disabled?'disabled':''}>
- <option value="">—</option>${Array.from({length:max+1},(_,v)=>v).filter(v=>validMark(q,j,v)).map(v=>`<option value="${v}" ${(disabled?0:row.marks?.[j])===v?'selected':''}>${v} / ${max}</option>`).join('')}</select></label>`;
+ <option value="">—</option>${Array.from({length:max+1},(_,v)=>v).filter(v=>validMark(q,j,v,row.marks)).map(v=>`<option value="${v}" ${(disabled?0:row.marks?.[j])===v?'selected':''}>${v} / ${max}</option>`).join('')}</select></label>`;
  }).join('')}
  <strong>${row.points==null?'Выбери баллы по каждому критерию':'Самооценка · '+row.points+' из '+q.max}</strong>
  ${reviewService.enabled&&row.value.trim()?`<div>${btn('external','Отправить ответ на внешнюю проверку','soft',`data-i="${i}"`)}<article role="status"></article></div>`:''}</div>`;
 }
 function reviewItem(r,row,i,open){
  const q=taskForRun(r,row),miss=isMiss(row),pending=row.points==null,manual=q.type==='manual';
- return `<details class="result" data-index="${i}" ${open?'open':''}><summary><span>№ ${q.n} · ${esc(q.skill)}</span><span class="tag ${pending?'wait':miss?'bad':''}">${pending?'Оценить':row.points+' / '+q.max}</span></summary>
+ return `<details class="result" data-index="${i}" ${open?'open':''}><summary><span>№ ${paperNumber(q)} · ${esc(q.skill)}</span><span class="tag ${pending?'wait':miss?'bad':''}">${pending?'Оценить':row.points+' / '+q.max}</span></summary>
  <div class="resultBody">${row.guessed?'<p class="tag wait">Ответ наугад учтён в баллах и добавлен в повторение.</p>':''}${taskText(q,true)}
  <div class="feedback ${miss?'miss':''}"><b>Твой ответ · ${duration(row.seconds)}</b><article>${esc(row.value)}${row.paper?' (на бумаге)':isAnswered(row)?'':'Пропуск'}</article>
- <b>${manual?'Разбор решения':'Правильный ответ — '+esc(q.answer)}</b><article>${esc(q.explain)}</article></div>
- ${correction(q,row)}<small>Уровень номера по ФИПИ · ${examLevel(q.sub,q.n)}</small>
+ <b>${manual?(q.fipi?'Как проверить':'Разбор решения'):'Правильный ответ — '+esc([q.answer,...(q.aliases||[])].join(' или '))}</b><article>${esc(q.explain)}</article></div>
+ ${correction(q,row)}<small>${q.fipi?'Ориентировочная оценка · '+q.examVariant:'Уровень номера по ФИПИ · '+examLevel(q.sub,q.n)}</small>
  ${manual&&isAnswered(row)?marksUI(q,row,i):''}
  ${row.scratch?`<details class="scratch"><summary>Мой черновик</summary><article>${esc(row.scratch)}</article></details>`:''}
  ${relatedTheory(q)}
@@ -127,7 +129,7 @@ function review(target){
  }
  const focus=[...losses.values()].sort((a,b)=>b.loss-a.loss)[0];
  const advice=s.pending?btn('filter','Перейти к самопроверке','soft','data-filter="pending"'):
-  focus?`<div class="item"><div><b>Стоит повторить · № ${focus.q.n}</b><small>${esc(focus.q.skill)}. ${focus.loss?'Потеря баллов в этой работе — '+focus.loss+'.':'Верный ответ наугад. Проверь себя ещё раз.'}</small></div>
+  focus?`<div class="item"><div><b>Стоит повторить · № ${paperNumber(focus.q)}</b><small>${esc(focus.q.skill)}. ${focus.loss?'Потеря баллов в этой работе — '+focus.loss+'.':'Верный ответ наугад. Проверь себя ещё раз.'}</small></div>
   ${startBtn('similar','Решить похожее','soft',`data-id="${focus.q.id}"`)}</div>`:'';
  return `<div class="line">${goBtn('progress','← Все результаты')}${goBtn('home','К обзору')}</div>
  <h1>${esc(r.title)}</h1><p>${subjects[r.sub].name} · ${showDate(r.finished)}${r.expired?' · время истекло':''}</p>${archiveNote(r)}
@@ -153,6 +155,7 @@ function render(keep=false,target){
  $('#app').innerHTML=`${menu()}<main>${body}</main>`;status();
  if(page==='lab'&&labView==='theory')labFilter();
  if(page==='test'&&current.limit)paintTimer(current);
+ const pane=$('.pdfPane');if(pane)drawPaper(pane);
  const w=$('#warning');w.hidden=!warning;w.textContent=warning;
  if(!keep)window.scrollTo(0,0);
 }
@@ -181,6 +184,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',async e=>{
  const el=e.target,d=el.dataset;
+ if(d.import){await importPaper(el);return;}
  if(page==='expert')expertInput(el);
  if(['parentFile','parentMonth','calendarDate'].includes(el.id)){await calendarInput(el);return;}
  if(el.id==='backupInterval'){state.backups.interval=+el.value;save();return;}
@@ -207,7 +211,7 @@ document.addEventListener('change',async e=>{
  else row.marks[+d.mark]=el.value===''?null:+el.value;
  row.marks.forEach((v,j)=>{
   if(excludedCriterion(q,row.marks,j))row.marks[j]=0;
-  else if(!validMark(q,j,v))row.marks[j]=null;
+  else if(!validMark(q,j,v,row.marks))row.marks[j]=null;
  });
  row.points=evaluateManual(q,row.marks,row.invalid);save();
  const opened=[...document.querySelectorAll('.result[open]')].map(x=>+x.dataset.index);
@@ -242,6 +246,7 @@ document.addEventListener('click',async e=>{
  if(page==='test'){accrue();save();}
  if(labNow()){labTime();save();}
  if(page==='expert'){expertTime();save();}
+ if(a.startsWith('paper')||a.startsWith('pdf')){await paperAction(b);return;}
  if(a==='skill'){handleSkill(d);return;}
  if(a==='expert'){handleExpert(d);return;}
  if(a==='calendar'){await calendarAction(d);return;}
@@ -317,8 +322,8 @@ window.addEventListener('storage',e=>{
  if(started&&!progressStore.active&&(e.key===key||e.key===null)&&e.newValue!==lastStored)save();
 });
 let started=false;
-loadBank();
-window.vectorReady=progressStore.start().then(()=>{
+loadBank();loadFipi();
+window.vectorReady=Promise.all([progressStore.start(),restorePapers()]).then(()=>{
  started=true;expire();if(!blocked)captureAgenda();render();setInterval(updateTimer,1000);
 });
 if(location.protocol!=='file:'){

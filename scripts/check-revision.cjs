@@ -8,7 +8,7 @@ function checks(){
  loadBank();
  const get=id=>questions.get(id);
  const fresh=makeSession('social','exam',{variant:1});
- assert.equal(fresh.edition,'1.17');
+ assert.equal(fresh.edition,'1.18');
  const previous={...fresh,edition:'1.10'};
  validateSave({...emptyState(),active:{social:previous}});
  assert.equal(taskForRun(previous,previous.rows[0]),get('social.1.1'));

@@ -28,12 +28,13 @@ function examLevel(sub,n){
  const [raised,high]=examLevels[sub];
  return high.includes(n)?'высокий':raised.includes(n)?'повышенный':'базовый';
 }
-const edition='1.17';
+const paperNumber=q=>q.paperN??q.n;
+const edition='1.18';
 // variant входит в постоянный ID. Номер пробника хранится отдельно, потому что
 // варианты заданий с суффиксами .3 и .4 уже используются в тренировках.
 const examSets={};
 const examNumber=r=>r?.kind==='exam'?questions.get(r.rows[0].id)?.examVariant:undefined;
-const examNumbers=sub=>[...examSets[sub].keys()].sort((a,b)=>a-b);
+const examNumbers=sub=>[...examSets[sub].keys()].filter(v=>v<2000).sort((a,b)=>a-b);
 let archive16;
 // Сохранённые ответы 1.6 должны открываться с тем же условием и порядком вариантов.
 // Наборы пользователя берём только из проверенной резервной копии.
@@ -118,6 +119,10 @@ function gradeShort(q,raw){
    if(got.length!==correct.length)return 0;
    const mistakes=correct.filter((c,i)=>c!==got[i]).length;
    if(!mistakes)return q.max;
+   if(q.fipi&&q.sub==='russian'&&q.max===3){
+    if(q.examVariant===2024)return Math.max(0,3-mistakes);
+    return q.paperN===8?[3,2,2,1,1,0][mistakes]:[3,2,1,1,0][mistakes];
+   }
    return q.max===2&&mistakes<=(q.sub==='russian'?2:1)?1:0;
   }
   if(q.type!=='set')return 0;
@@ -133,18 +138,20 @@ function gradeShort(q,raw){
  }));
 }
 function excludedCriterion(q,marks,i){
+ if(q.fipi&&q.sub==='russian'&&q.examVariant<2025)return (marks?.[0]===0&&i>=1&&i<=3)||(i===3&&marks?.[2]===0);
  if(q.sub==='russian')return marks?.[0]===0&&(i===1||i===2);
  if(q.sub==='math'&&q.n===16)return i===1&&marks?.[0]===0;
  return q.sub==='social'&&q.n===24&&i===1&&marks?.[0]!=null&&marks[0]<3;
 }
-function validMark(q,i,n){
+function validMark(q,i,n,marks){
+ if(q.fipi==='ru2023'&&i===5&&n===2&&marks?.[9]!=null&&marks[9]<2)return false;
  return Number.isInteger(n)&&n>=0&&n<=q.criteria[i][1]&&
   !(q.sub==='math'&&q.n===19&&i===2&&n===1);
 }
 function evaluateManual(q,marks,invalid=false){
  if(invalid)return 0;
  if(!Array.isArray(marks)||marks.length!==q.criteria.length||
-    q.criteria.some((_,i)=>!validMark(q,i,marks[i])))return null;
+    q.criteria.some((_,i)=>!validMark(q,i,marks[i],marks)))return null;
  return marks.reduce((sum,n,i)=>sum+(excludedCriterion(q,marks,i)?0:n),0);
 }
 // При импорте сохраняем уже выставленные баллы. В разборе показываем отличие.
@@ -199,8 +206,8 @@ function validateSave(s){
  for(const m of s.mocks)check(knownSub(m.sub)&&validScore(m.score)&&typeof m.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(m.date)&&Number.isFinite(Date.parse(m.date))&&new Date(m.date).toISOString().slice(0,10)===m.date);
  const ids=new Set();
  function validateRun(r,finished){
-  check(r&&(r.edition===undefined||['1.10','1.11',edition].includes(r.edition)));
-  const recent=r.edition==='1.11'||r.edition===edition;
+  check(r&&(r.edition===undefined||['1.10','1.11','1.17',edition].includes(r.edition)));
+  const modern=r.edition==='1.17'||r.edition===edition, recent=r.edition==='1.11'||modern;
   check(obj(r)&&typeof r.id==='string'&&/^[a-z0-9-]{1,60}$/.test(r.id)&&!ids.has(r.id));
   ids.add(r.id);
   check(knownSub(r.sub)&&Object.hasOwn(modes,r.kind)&&typeof r.title==='string'&&Number.isFinite(r.started)&&r.started>0&&Number.isFinite(r.limit)&&r.limit>=0);
@@ -208,12 +215,12 @@ function validateSave(s){
   check(finished?Number.isFinite(r.finished):!r.finished);
   check(Array.isArray(r.rows)&&r.rows.length>0&&r.rows.length<100&&Number.isInteger(r.index)&&r.index>=0&&r.index<r.rows.length);
   check(new Set(r.rows.map(x=>x.id)).size===r.rows.length);
-  if(isControl(r))check(r.edition===edition&&validControl(r,extra));
-  if(r.kind==='remedy')check(r.edition===edition&&(r.source===undefined||typeof r.source==='string'&&/^[a-z0-9-]{1,60}$/.test(r.source)));
+  if(isControl(r))check(modern&&validControl(r,extra));
+  if(r.kind==='remedy')check(modern&&(r.source===undefined||typeof r.source==='string'&&/^[a-z0-9-]{1,60}$/.test(r.source)));
   if(r.kind==='exam'&&recent){
    const list=examSets[r.sub].get(builtins.get(r.rows[0].id)?.examVariant);
    check(list&&list.length===r.rows.length&&list.every((q,i)=>q.id===r.rows[i].id));
-   check(r.limit===subjects[r.sub].minutes*60);
+   check(r.limit===(list[0].fipi?fipiCatalog[list[0].fipi].minutes:subjects[r.sub].minutes)*60);
   }
   for(const row of r.rows){
    const q=taskForRun(r,row,extra.get(row.id)||builtins.get(row.id)||null);
@@ -228,7 +235,7 @@ function validateSave(s){
    check(!row.invalid||q.type==='manual'&&q.sub==='russian');
    check(row.points==null||Number.isInteger(row.points)&&row.points>=0&&row.points<=q.max);
    if(row.marks!=null)check(Array.isArray(row.marks)&&q.type==='manual'&&row.marks.length===q.criteria.length&&row.marks.every((v,i)=>v===null||Number.isInteger(v)&&v>=0&&v<=q.criteria[i][1]));
-   if(row.marks&&!q.archived)check(row.marks.every((v,i)=>v===null||validMark(q,i,v)));
+   if(row.marks&&!q.archived)check(row.marks.every((v,i)=>v===null||validMark(q,i,v,row.marks)));
    if(q.type!=='manual'&&(finished||row.locked))check(row.points===gradeShort(q,row.value)||historicPoints(q,row));
    if(q.type==='manual'&&finished)check(row.points===(isAnswered(row)?evaluateManual(q,row.marks,row.invalid):0)||historicPoints(q,row));
   }
@@ -355,12 +362,12 @@ function plan(sub,kind,config={}){
 function makeSession(sub,kind,config={}){
  const list=plan(sub,kind,config);
  if(!list.length)return null;
- const title=modes[kind]+(kind==='exam'?' · вариант '+config.variant:config.topic?' · '+config.topic:config.n?' · № '+config.n:'');
+ const title=list[0].fipi?fipiTitle(fipiCatalog[list[0].fipi]):modes[kind]+(kind==='exam'?' · вариант '+config.variant:config.topic?' · '+config.topic:config.n?' · № '+config.n:'');
  return {id:Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8),edition,sub,kind,title,started:Date.now(),
   ...(kind==='remedy'&&config.source?{source:config.source}:{}),
   ...(kind==='themeControl'?{topic:config.topic}:{}),
   ...(kind==='daily'?{budget:config.minutes}:{}),
-  limit:(controlKinds.includes(kind)?controlMinutes(sub,kind):kind==='exam'?subjects[sub].minutes:kind==='timed'?10:0)*60,index:0,
+  limit:(controlKinds.includes(kind)?controlMinutes(sub,kind):kind==='exam'?(list[0].fipi?fipiCatalog[list[0].fipi].minutes:subjects[sub].minutes):kind==='timed'?10:0)*60,index:0,
   rows:list.map(q=>({id:q.id,value:'',seconds:0}))};
 }
 function finish(r){
